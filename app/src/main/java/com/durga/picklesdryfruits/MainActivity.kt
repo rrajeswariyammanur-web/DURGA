@@ -217,7 +217,7 @@ private fun DurgaApp() {
                     onAdmin = { screen = AppScreen.ADMIN }
                 )
                 AppScreen.SHOP -> ShopScreen(cart = cart, onCartChange = { cart = it }, onBack = { screen = AppScreen.WELCOME }, onCheckout = { screen = AppScreen.CHECKOUT })
-                AppScreen.CHECKOUT -> CheckoutScreen(cart = cart, products = CatalogueMemoryCache.value?.products.orEmpty(), onBackToShopping = { screen = AppScreen.SHOP }, onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP })
+                AppScreen.CHECKOUT -> CheckoutScreen(cart = cart, products = CatalogueMemoryCache.value?.products.orEmpty(), onBackToShopping = { screen = AppScreen.SHOP }, onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP }, onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME })
                 AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
             }
         }
@@ -568,11 +568,104 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
 
 
 @Composable
-private fun CheckoutScreen(cart: Map<String, Int>, products: List<DurgaProduct>, onBackToShopping: () -> Unit, onCartChange: (Map<String, Int>) -> Unit) {
+private fun CheckoutScreen(
+    cart: Map<String, Int>,
+    products: List<DurgaProduct>,
+    onBackToShopping: () -> Unit,
+    onCartChange: (Map<String, Int>) -> Unit,
+    onOrderComplete: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val selectedProducts = products.filter { (cart[it.code] ?: 0) > 0 }
     val originalTotal = selectedProducts.sumOf { it.price * (cart[it.code] ?: 0) }
     val finalTotal = selectedProducts.sumOf { (if (it.discount > 0) it.salePrice else it.price) * (cart[it.code] ?: 0) }
     val discountTotal = originalTotal - finalTotal
+    var orderId by rememberSaveable { mutableStateOf("") }
+    var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
+    val pdfPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val bytes = pendingPdf
+        if (uri != null && bytes != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                android.widget.Toast.makeText(context, "Bill PDF saved successfully", android.widget.Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(context, "Unable to save PDF: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        pendingPdf = null
+    }
+
+    fun makeBillPdf(id: String): ByteArray {
+        val document = android.graphics.pdf.PdfDocument()
+        val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create()
+        val page = document.startPage(pageInfo)
+        val canvas = page.canvas
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = android.graphics.Color.rgb(78, 25, 41)
+        paint.textSize = 22f
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        canvas.drawText("DURGA Pickles and Dry Fruits", 40f, 55f, paint)
+        paint.textSize = 14f
+        paint.typeface = android.graphics.Typeface.DEFAULT
+        canvas.drawText("Badvel", 40f, 80f, paint)
+        canvas.drawText("Contact: 9XXXXXXXXX (demo number)", 40f, 101f, paint)
+        canvas.drawText("Order ID: $id", 40f, 130f, paint)
+        canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", 40f, 151f, paint)
+
+        try {
+            val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga)
+            if (logo != null) {
+                val scaled = android.graphics.Bitmap.createScaledBitmap(logo, 95, 75, true)
+                canvas.drawBitmap(scaled, 455f, 20f, paint)
+                if (scaled !== logo) scaled.recycle()
+                logo.recycle()
+            }
+        } catch (_: Exception) { }
+
+        paint.color = android.graphics.Color.DKGRAY
+        canvas.drawLine(40f, 170f, 555f, 170f, paint)
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        canvas.drawText("Item", 40f, 195f, paint)
+        canvas.drawText("Qty", 315f, 195f, paint)
+        canvas.drawText("Rate", 375f, 195f, paint)
+        canvas.drawText("Amount", 465f, 195f, paint)
+        paint.typeface = android.graphics.Typeface.DEFAULT
+        var y = 222f
+        selectedProducts.forEach { product ->
+            val qty = cart[product.code] ?: 0
+            val rate = if (product.discount > 0) product.salePrice else product.price
+            val amount = rate * qty
+            val itemName = if (product.name.length >  35) product.name.take(32) + "..." else product.name
+            canvas.drawText(itemName, 40f, y, paint)
+            canvas.drawText(qty.toString(), 320f, y, paint)
+            canvas.drawText("₹%.2f".format(java.util.Locale("en", "IN"), rate), 375f, y, paint)
+            canvas.drawText("₹%.2f".format(java.util.Locale("en", "IN"), amount), 465f, y, paint)
+            y += 25f
+            if (y > 735f) return@forEach
+        }
+        paint.color = android.graphics.Color.DKGRAY
+        canvas.drawLine(40f, y + 5f, 555f, y + 5f, paint)
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        y += 32f
+        canvas.drawText("Original total: ₹%.2f".format(java.util.Locale("en", "IN"), originalTotal), 350f, y, paint)
+        y += 24f
+        canvas.drawText("Discount: ₹%.2f".format(java.util.Locale("en", "IN"), discountTotal), 350f, y, paint)
+        y += 28f
+        paint.color = android.graphics.Color.rgb(118, 40, 59)
+        paint.textSize = 17f
+        canvas.drawText("Final total: ₹%.2f".format(java.util.Locale("en", "IN"), finalTotal), 350f, y, paint)
+        paint.textSize = 11f
+        paint.color = android.graphics.Color.DKGRAY
+        canvas.drawText("Thank you for shopping with DURGA!", 40f, 805f, paint)
+        document.finishPage(page)
+        val output = java.io.ByteArrayOutputStream()
+        document.writeTo(output)
+        document.close()
+        return output.toByteArray()
+    }
+
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -590,10 +683,10 @@ private fun CheckoutScreen(cart: Map<String, Int>, products: List<DurgaProduct>,
             Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(product.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Original price: ₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)} each", color = Muted, fontSize = 12.sp)
-                    if (product.discount > 0) Text("Discount: ${product.discount}%  •  You save ₹${"%.2f".format(java.util.Locale("en", "IN"), (product.price - product.salePrice) * qty)} total", color = Color(0xFF287A45), fontSize = 12.sp)
-                    Text("Selling price: ₹${"%.2f".format(java.util.Locale("en", "IN"), unitPrice)} each", color = DurgaMaroon, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Subtotal: ₹${"%.2f".format(java.util.Locale("en", "IN"), lineTotal)}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Original price: ₹%.2f".format(java.util.Locale("en", "IN"), product.price) + " each", color = Muted, fontSize = 12.sp)
+                    if (product.discount > 0) Text("Discount: ${product.discount}%  •  You save ₹%.2f".format(java.util.Locale("en", "IN"), (product.price - product.salePrice) * qty) + " total", color = Color(0xFF287A45), fontSize = 12.sp)
+                    Text("Selling price: ₹%.2f".format(java.util.Locale("en", "IN"), unitPrice) + " each", color = DurgaMaroon, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Subtotal: ₹%.2f".format(java.util.Locale("en", "IN"), lineTotal), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Quantity", color = Muted, modifier = Modifier.weight(1f))
                         IconButton(onClick = { val next = qty - 1; onCartChange(if (next <= 0) cart - product.code else cart + (product.code to next)) }) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
@@ -615,9 +708,53 @@ private fun CheckoutScreen(cart: Map<String, Int>, products: List<DurgaProduct>,
                     SummaryRow("Final total", finalTotal, DurgaMaroon, true)
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text("This is a cart review only. Order placement and payment are not included yet.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { orderId = "DUR${(100000..999999).random()}"; pendingPdf = makeBillPdf(orderId) },
+                enabled = selectedProducts.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.ShoppingBag, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Submit Order", fontWeight = FontWeight.Bold)
+            }
         }
+    }
+
+    if (orderId.isNotBlank()) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Order submitted successfully!", color = DurgaMaroon, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Your order number is:")
+                    Text(orderId, color = DurgaMaroon, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your bill is ready to download as a PDF.")
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        pendingPdf?.let {
+                            pdfPicker.launch("DURGA_Bill_$orderId.pdf")
+                        }
+                    }) {
+                        Icon(Icons.Default.ArrowForward, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Download PDF")
+                    }
+                    Button(onClick = {
+                        orderId = ""
+                        pendingPdf = null
+                        onOrderComplete()
+                    }, colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) {
+                        Text("OK")
+                    }
+                }
+            }
+        )
     }
 }
 @Composable
