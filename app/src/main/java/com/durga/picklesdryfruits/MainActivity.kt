@@ -3,6 +3,7 @@ package com.durga.picklesdryfruits
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,6 +39,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -114,6 +116,9 @@ private val catalogueItems = listOf(
 @Composable
 private fun DurgaApp() {
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
+    BackHandler(enabled = screen != AppScreen.WELCOME) {
+        screen = AppScreen.WELCOME
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = Cream) {
         AnimatedContent(
             targetState = screen,
@@ -125,7 +130,7 @@ private fun DurgaApp() {
                     onShop = { screen = AppScreen.SHOP },
                     onAdmin = { screen = AppScreen.ADMIN }
                 )
-                AppScreen.SHOP -> ShopScreen(onAdmin = { screen = AppScreen.ADMIN })
+                AppScreen.SHOP -> ShopScreen(onBack = { screen = AppScreen.WELCOME }, onAdmin = { screen = AppScreen.ADMIN })
                 AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
             }
         }
@@ -183,7 +188,7 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
 }
 
 @Composable
-private fun ShopScreen(onAdmin: () -> Unit) {
+private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
     var selectedCategory by rememberSaveable { mutableStateOf(ProductCategory.ALL) }
     var searchText by rememberSaveable { mutableStateOf("") }
     val visibleItems = catalogueItems.filter { item ->
@@ -197,6 +202,9 @@ private fun ShopScreen(onAdmin: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back to welcome", tint = DurgaMaroon)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text("DURGA", color = DurgaMaroon, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 Text("Pickles & Dry Fruits", color = Muted, fontSize = 12.sp)
