@@ -174,7 +174,7 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
                 Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.height(14.dp))
-            TextButton(onClick = onAdmin) { Text("Admin access", color = DurgaMaroon, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = onAdmin) { Text("Admin", color = DurgaMaroon, fontWeight = FontWeight.SemiBold) }
             Spacer(Modifier.height(12.dp))
             Text("PICKLES  •  DRY FRUITS  •  EVERYDAY GOODNESS", color = Muted,
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center)
@@ -291,7 +291,7 @@ private fun ShopScreen(onAdmin: () -> Unit) {
             }
         }
         TextButton(onClick = onAdmin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Admin access", color = DurgaMaroon)
+            Text("Admin", color = DurgaMaroon)
         }
         Spacer(Modifier.height(8.dp))
     }
