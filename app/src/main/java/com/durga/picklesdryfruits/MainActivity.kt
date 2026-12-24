@@ -304,8 +304,9 @@ private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) 
             (searchText.isBlank() || product.name.contains(searchText.trim(), ignoreCase = true))
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().padding(bottom = if (cart.isNotEmpty()) 82.dp else 0.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -347,11 +348,6 @@ private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) 
                     }
                 }
 
-                if (cart.isNotEmpty()) {
-                    Button(onClick = onCheckout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) {
-                        Icon(Icons.Default.ShoppingBag, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Proceed to Checkout  •  ${cart.values.sum()} items", fontWeight = FontWeight.Bold)
-                    }
-                }
                 OutlinedTextField(
                     value = searchText,
                     onValueChange = { searchText = it },
@@ -456,6 +452,25 @@ private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) 
             }
         }
 
+    }
+    if (cart.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            color = Cream,
+            shadowElevation = 12.dp
+        ) {
+            Button(
+                onClick = onCheckout,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
+            ) {
+                Icon(Icons.Default.ShoppingBag, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Proceed to Checkout  •  ${cart.values.sum()} items", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
     }
 }
 
