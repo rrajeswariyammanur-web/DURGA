@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
 private enum class AppScreen { WELCOME, SHOP, CHECKOUT, ADMIN }
 
 private data class DurgaProduct(
+    val id: String,
     val code: String,
     val name: String,
     val category: String,
@@ -165,6 +166,7 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
             val name = item.optString("ITEM_NAME").trim()
             if (name.isBlank()) continue
             products += DurgaProduct(
+                id = "product-$index",
                 code = item.optString("ITEM_CODE"),
                 name = name,
                 category = item.optString("ITEM_GROUP").trim(),
@@ -438,12 +440,12 @@ private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) 
                 }
             }
             else -> {
-                items(visibleProducts.chunked(2), key = { row -> row.first().code }) { rowProducts ->
+                items(visibleProducts.chunked(2), key = { row -> row.first().id }) { rowProducts ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         rowProducts.forEach { product ->
-                            ProductCard(product = product, quantity = selectedQuantities[product.code] ?: cart[product.code] ?: 1,
-                                onQuantityChange = { qty -> selectedQuantities = selectedQuantities + (product.code to qty.coerceAtLeast(1)) },
-                                onAddToCart = { onCartChange(cart + (product.code to (selectedQuantities[product.code] ?: cart[product.code] ?: 1))) },
+                            ProductCard(product = product, quantity = selectedQuantities[product.id] ?: cart[product.id] ?: 1,
+                                onQuantityChange = { qty -> selectedQuantities = selectedQuantities + (product.id to qty.coerceAtLeast(1)) },
+                                onAddToCart = { onCartChange(cart + (product.id to (selectedQuantities[product.id] ?: cart[product.id] ?: 1))) },
                                 modifier = Modifier.weight(1f))
                         }
                         if (rowProducts.size == 1) Spacer(Modifier.weight(1f))
@@ -576,9 +578,9 @@ private fun CheckoutScreen(
     onOrderComplete: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val selectedProducts = products.filter { (cart[it.code] ?: 0) > 0 }
-    val originalTotal = selectedProducts.sumOf { it.price * (cart[it.code] ?: 0) }
-    val finalTotal = selectedProducts.sumOf { (if (it.discount > 0) it.salePrice else it.price) * (cart[it.code] ?: 0) }
+    val selectedProducts = products.filter { (cart[it.id] ?: 0) > 0 }
+    val originalTotal = selectedProducts.sumOf { it.price * (cart[it.id] ?: 0) }
+    val finalTotal = selectedProducts.sumOf { (if (it.discount > 0) it.salePrice else it.price) * (cart[it.id] ?: 0) }
     val discountTotal = originalTotal - finalTotal
     var orderId by rememberSaveable { mutableStateOf("") }
     var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
@@ -634,7 +636,7 @@ private fun CheckoutScreen(
         paint.typeface = android.graphics.Typeface.DEFAULT
         var y = 222f
         selectedProducts.forEach { product ->
-            val qty = cart[product.code] ?: 0
+            val qty = cart[product.id] ?: 0
             val rate = if (product.discount > 0) product.salePrice else product.price
             val amount = rate * qty
             val itemName = if (product.name.length >  35) product.name.take(32) + "..." else product.name
@@ -676,8 +678,8 @@ private fun CheckoutScreen(
                 Icon(Icons.Default.ArrowBack, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Back to Shopping")
             }
         }
-        items(selectedProducts, key = { it.code }) { product ->
-            val qty = cart[product.code] ?: 0
+        items(selectedProducts, key = { it.id }) { product ->
+            val qty = cart[product.id] ?: 0
             val unitPrice = if (product.discount > 0) product.salePrice else product.price
             val lineTotal = unitPrice * qty
             Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(16.dp)) {
@@ -689,10 +691,10 @@ private fun CheckoutScreen(
                     Text("Subtotal: ₹%.2f".format(java.util.Locale("en", "IN"), lineTotal), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Quantity", color = Muted, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { val next = qty - 1; onCartChange(if (next <= 0) cart - product.code else cart + (product.code to next)) }) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
+                        IconButton(onClick = { val next = qty - 1; onCartChange(if (next <= 0) cart - product.id else cart + (product.id to next)) }) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
                         Text(qty.toString(), color = Ink, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { onCartChange(cart + (product.code to (qty + 1))) }) { Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = DurgaMaroon) }
-                        IconButton(onClick = { onCartChange(cart - product.code) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove product", tint = DurgaMaroon) }
+                        IconButton(onClick = { onCartChange(cart + (product.id to (qty + 1))) }) { Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = DurgaMaroon) }
+                        IconButton(onClick = { onCartChange(cart - product.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove product", tint = DurgaMaroon) }
                     }
                     Text("Remove product", color = DurgaMaroon, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
                 }
