@@ -456,8 +456,8 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(156.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (product.category.contains("PICKLE", true)) PaleRose else PaleGold),
+                modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(15.dp))
+                    .background(CardWhite),
                 contentAlignment = Alignment.Center
             ) {
                 if (product.imageUrl.isNotBlank()) {
