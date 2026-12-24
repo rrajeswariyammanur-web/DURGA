@@ -31,6 +31,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.Search
@@ -105,7 +108,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppScreen { WELCOME, SHOP, ADMIN }
+private enum class AppScreen { WELCOME, SHOP, CHECKOUT, ADMIN }
 
 private data class DurgaProduct(
     val code: String,
@@ -194,8 +197,13 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
 @Composable
 private fun DurgaApp() {
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
+    var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     BackHandler(enabled = screen != AppScreen.WELCOME) {
-        screen = AppScreen.WELCOME
+        screen = when (screen) {
+            AppScreen.CHECKOUT -> AppScreen.SHOP
+            AppScreen.SHOP, AppScreen.ADMIN -> AppScreen.WELCOME
+            AppScreen.WELCOME -> AppScreen.WELCOME
+        }
     }
     Surface(modifier = Modifier.fillMaxSize(), color = Cream) {
         AnimatedContent(
@@ -208,7 +216,8 @@ private fun DurgaApp() {
                     onShop = { screen = AppScreen.SHOP },
                     onAdmin = { screen = AppScreen.ADMIN }
                 )
-                AppScreen.SHOP -> ShopScreen(onBack = { screen = AppScreen.WELCOME }, onAdmin = { screen = AppScreen.ADMIN })
+                AppScreen.SHOP -> ShopScreen(cart = cart, onCartChange = { cart = it }, onBack = { screen = AppScreen.WELCOME }, onCheckout = { screen = AppScreen.CHECKOUT })
+                AppScreen.CHECKOUT -> CheckoutScreen(cart = cart, products = CatalogueMemoryCache.value?.products.orEmpty(), onBackToShopping = { screen = AppScreen.SHOP }, onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP })
                 AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
             }
         }
@@ -266,7 +275,8 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
 }
 
 @Composable
-private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
+private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) -> Unit, onBack: () -> Unit, onCheckout: () -> Unit) {
+    var selectedQuantities by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var selectedCategory by rememberSaveable { mutableStateOf("All products") }
     var searchText by rememberSaveable { mutableStateOf("") }
     var products by remember { mutableStateOf<List<DurgaProduct>>(emptyList()) }
@@ -337,6 +347,11 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                     }
                 }
 
+                if (cart.isNotEmpty()) {
+                    Button(onClick = onCheckout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) {
+                        Icon(Icons.Default.ShoppingBag, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Proceed to Checkout  •  ${cart.values.sum()} items", fontWeight = FontWeight.Bold)
+                    }
+                }
                 OutlinedTextField(
                     value = searchText,
                     onValueChange = { searchText = it },
@@ -430,7 +445,10 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                 items(visibleProducts.chunked(2), key = { row -> row.first().code }) { rowProducts ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         rowProducts.forEach { product ->
-                            ProductCard(product = product, modifier = Modifier.weight(1f))
+                            ProductCard(product = product, quantity = selectedQuantities[product.code] ?: cart[product.code] ?: 1,
+                                onQuantityChange = { qty -> selectedQuantities = selectedQuantities + (product.code to qty.coerceAtLeast(1)) },
+                                onAddToCart = { onCartChange(cart + (product.code to (selectedQuantities[product.code] ?: cart[product.code] ?: 1))) },
+                                modifier = Modifier.weight(1f))
                         }
                         if (rowProducts.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -438,18 +456,13 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
             }
         }
 
-        item {
-            TextButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) {
-                Text("Admin", color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        }
     }
 }
 
 @Composable
-private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
+private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: (Int) -> Unit, onAddToCart: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = modifier.height(390.dp),
+        modifier = modifier.height(430.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -459,7 +472,7 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
         ) {
             // Fixed image slot keeps every product card aligned.
             Box(
-                modifier = Modifier.fillMaxWidth().height(170.dp)
+                modifier = Modifier.fillMaxWidth().height(145.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White),
                 contentAlignment = Alignment.Center
@@ -526,10 +539,77 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            // Reserved footer area for quantity and Add to Cart in a later release.
             Spacer(Modifier.weight(1f))
-            Spacer(Modifier.height(38.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onQuantityChange((quantity - 1).coerceAtLeast(1)) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
+                Text(quantity.toString(), color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                IconButton(onClick = { onQuantityChange(quantity + 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = DurgaMaroon) }
+            }
+            Spacer(Modifier.height(4.dp))
+            Button(onClick = onAddToCart, modifier = Modifier.fillMaxWidth().height(38.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) { Text("Add to Cart", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
+    }
+}
+
+
+@Composable
+private fun CheckoutScreen(cart: Map<String, Int>, products: List<DurgaProduct>, onBackToShopping: () -> Unit, onCartChange: (Map<String, Int>) -> Unit) {
+    val selectedProducts = products.filter { (cart[it.code] ?: 0) > 0 }
+    val originalTotal = selectedProducts.sumOf { it.price * (cart[it.code] ?: 0) }
+    val finalTotal = selectedProducts.sumOf { (if (it.discount > 0) it.salePrice else it.price) * (cart[it.code] ?: 0) }
+    val discountTotal = originalTotal - finalTotal
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBackToShopping) { Icon(Icons.Default.ArrowBack, contentDescription = "Back to shopping", tint = DurgaMaroon) }
+                Column { Text("Review Your Cart", color = DurgaMaroon, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold); Text("${cart.values.sum()} items selected", color = Muted, fontSize = 12.sp) }
+            }
+            Button(onClick = onBackToShopping, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon), shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.Default.ArrowBack, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Back to Shopping")
+            }
+        }
+        items(selectedProducts, key = { it.code }) { product ->
+            val qty = cart[product.code] ?: 0
+            val unitPrice = if (product.discount > 0) product.salePrice else product.price
+            val lineTotal = unitPrice * qty
+            Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(product.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Original price: ₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)} each", color = Muted, fontSize = 12.sp)
+                    if (product.discount > 0) Text("Discount: ${product.discount}%  •  Save ₹${"%.2f".format(java.util.Locale("en", "IN"), product.price - product.salePrice)} per item", color = Color(0xFF287A45), fontSize = 12.sp)
+                    Text("Selling price: ₹${"%.2f".format(java.util.Locale("en", "IN"), unitPrice)} each", color = DurgaMaroon, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Subtotal: ₹${"%.2f".format(java.util.Locale("en", "IN"), lineTotal)}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Quantity", color = Muted, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { val next = qty - 1; onCartChange(if (next <= 0) cart - product.code else cart + (product.code to next)) }) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
+                        Text(qty.toString(), color = Ink, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { onCartChange(cart + (product.code to (qty + 1))) }) { Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = DurgaMaroon) }
+                        IconButton(onClick = { onCartChange(cart - product.code) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove product", tint = DurgaMaroon) }
+                    }
+                    Text("Remove product", color = DurgaMaroon, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Bill Summary", color = DurgaMaroon, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    SummaryRow("Total original value", originalTotal)
+                    SummaryRow("Total discount", -discountTotal, Color(0xFF287A45))
+                    androidx.compose.material3.HorizontalDivider()
+                    SummaryRow("Final total", finalTotal, DurgaMaroon, true)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("This is a cart review only. Order placement and payment are not included yet.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+@Composable
+private fun SummaryRow(label: String, amount: Double, color: Color = Ink, bold: Boolean = false) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
+        Text("₹${"%.2f".format(java.util.Locale("en", "IN"), amount)}", color = color, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.SemiBold)
     }
 }
 
