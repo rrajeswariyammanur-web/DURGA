@@ -19,18 +19,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,19 +51,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val DurgaMaroon = Color(0xFF7B263A)
-private val DurgaGold = Color(0xFFD7A84B)
-private val Cream = Color(0xFFFFF9F0)
-private val Ink = Color(0xFF342A27)
-private val SoftCard = Color(0xFFFFFEFC)
+private val DurgaMaroon = Color(0xFF76283B)
+private val DurgaDeep = Color(0xFF4E1929)
+private val DurgaGold = Color(0xFFD5A64A)
+private val Cream = Color(0xFFFFF8EF)
+private val Ink = Color(0xFF302824)
+private val Muted = Color(0xFF81756D)
+private val CardWhite = Color(0xFFFFFEFC)
+private val PaleRose = Color(0xFFF5E7E7)
+private val PaleGold = Color(0xFFF7EEDB)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,205 +80,250 @@ class MainActivity : ComponentActivity() {
                     primary = DurgaMaroon,
                     secondary = DurgaGold,
                     background = Cream,
-                    surface = Color.White,
+                    surface = CardWhite,
                     onPrimary = Color.White,
-                    onBackground = Ink
+                    onBackground = Ink,
+                    onSurface = Ink
                 )
             ) { DurgaApp() }
         }
     }
 }
 
-private enum class AppScreen { WELCOME, CATALOG, ADMIN }
+private enum class AppScreen { WELCOME, SHOP, ADMIN }
+private enum class ProductCategory { ALL, PICKLES, DRY_FRUITS }
 
 private data class CatalogueItem(
     val name: String,
-    val category: String,
-    val note: String
+    val category: ProductCategory,
+    val description: String,
+    val symbol: String
 )
 
-private val previewItems = listOf(
-    CatalogueItem("Mango Pickle", "Pickles", "Traditional favourite"),
-    CatalogueItem("Lemon Pickle", "Pickles", "A tangy classic"),
-    CatalogueItem("Mixed Pickle", "Pickles", "A colourful blend"),
-    CatalogueItem("Cashews", "Dry Fruits", "Premium dry fruit"),
-    CatalogueItem("Almonds", "Dry Fruits", "Everyday goodness"),
-    CatalogueItem("Pistachios", "Dry Fruits", "A delicious snack"),
-    CatalogueItem("Raisins", "Dry Fruits", "Naturally sweet")
+private val catalogueItems = listOf(
+    CatalogueItem("Mango Pickle", ProductCategory.PICKLES, "A traditional favourite", "🥭"),
+    CatalogueItem("Lemon Pickle", ProductCategory.PICKLES, "A tangy everyday classic", "🍋"),
+    CatalogueItem("Mixed Pickle", ProductCategory.PICKLES, "A colourful flavourful blend", "🌶️"),
+    CatalogueItem("Gongura Pickle", ProductCategory.PICKLES, "A regional special", "🌿"),
+    CatalogueItem("Premium Cashews", ProductCategory.DRY_FRUITS, "A rich, crunchy snack", "🥜"),
+    CatalogueItem("Almonds", ProductCategory.DRY_FRUITS, "A wholesome favourite", "🌰"),
+    CatalogueItem("Pistachios", ProductCategory.DRY_FRUITS, "A delicious green bite", "💚"),
+    CatalogueItem("Raisins", ProductCategory.DRY_FRUITS, "Naturally sweet", "🍇")
 )
 
 @Composable
 private fun DurgaApp() {
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
-
     Surface(modifier = Modifier.fillMaxSize(), color = Cream) {
-        // Shared root layer keeps the client's original logo watermark behind every screen.
-        Box(modifier = Modifier.fillMaxSize()) {
-            WatermarkBackground()
-            AnimatedContent(
-                targetState = screen,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "durga-screen-transition"
-            ) { current ->
-                when (current) {
-                    AppScreen.WELCOME -> WelcomeScreen(
-                        onShop = { screen = AppScreen.CATALOG },
-                        onAdmin = { screen = AppScreen.ADMIN }
-                    )
-                    AppScreen.CATALOG -> CatalogueScreen(onBack = { screen = AppScreen.WELCOME })
-                    AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
-                }
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "durga-screen-transition"
+        ) { current ->
+            when (current) {
+                AppScreen.WELCOME -> WelcomeScreen(
+                    onShop = { screen = AppScreen.SHOP },
+                    onAdmin = { screen = AppScreen.ADMIN }
+                )
+                AppScreen.SHOP -> ShopScreen(onAdmin = { screen = AppScreen.ADMIN })
+                AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
             }
         }
     }
 }
 
 @Composable
-private fun WatermarkBackground() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(id = R.drawable.durga_watermark),
-            contentDescription = null,
-            modifier = Modifier.fillMaxWidth().alpha(0.12f),
-            contentScale = ContentScale.Fit
+private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFFFFFBF5), Cream, Color(0xFFF4E7DD)))
         )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 26.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                modifier = Modifier.size(260.dp),
+                shape = RoundedCornerShape(34.dp),
+                color = Color.White,
+                shadowElevation = 5.dp
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.durga_watermark),
+                    contentDescription = "DURGA Pickles and Dry Fruits logo",
+                    modifier = Modifier.padding(14.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
+            Spacer(Modifier.height(30.dp))
+            Text("Welcome to DURGA", color = DurgaDeep, fontSize = 29.sp,
+                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text("Tradition in every taste.\nGoodness in every bite.", color = Muted,
+                fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(30.dp))
+            Button(
+                onClick = onShop,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
+            ) {
+                Icon(Icons.Default.ShoppingBag, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Text("Let's Shop", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            TextButton(onClick = onAdmin) { Text("Admin access", color = DurgaMaroon, fontWeight = FontWeight.SemiBold) }
+            Spacer(Modifier.height(12.dp))
+            Text("PICKLES  •  DRY FRUITS  •  EVERYDAY GOODNESS", color = Muted,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 
 @Composable
-private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
+private fun ShopScreen(onAdmin: () -> Unit) {
+    var selectedCategory by rememberSaveable { mutableStateOf(ProductCategory.ALL) }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    val visibleItems = catalogueItems.filter { item ->
+        (selectedCategory == ProductCategory.ALL || item.category == selectedCategory) &&
+            (searchText.isBlank() || item.name.contains(searchText, ignoreCase = true))
+    }
+
     Column(
-        modifier = Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
-        Image(
-            painter = painterResource(id = R.drawable.durga_watermark),
-            contentDescription = "DURGA Pickles and Dry Fruit House logo",
-            modifier = Modifier.fillMaxWidth(0.88f).height(270.dp),
-            contentScale = ContentScale.Fit
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "Welcome!",
-            color = DurgaMaroon,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Tradition in every taste.\nGoodness in every bite.",
-            color = Ink,
-            fontSize = 19.sp,
-            lineHeight = 27.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Spacer(Modifier.height(30.dp))
-        Button(
-            onClick = onShop,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Icon(Icons.Default.ShoppingBag, contentDescription = null)
-            Text("  Let's Shop", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("DURGA", color = DurgaMaroon, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("Pickles & Dry Fruits", color = Muted, fontSize = 12.sp)
+            }
+            Surface(shape = CircleShape, color = PaleGold, modifier = Modifier.size(46.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Storefront, contentDescription = "DURGA store", tint = DurgaMaroon)
+                }
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        TextButton(onClick = onAdmin) {
-            Text("Admin", color = DurgaMaroon)
+
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.horizontalGradient(listOf(DurgaDeep, DurgaMaroon)))
+                .padding(20.dp)
+        ) {
+            Text("A little taste of tradition", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
+            Spacer(Modifier.height(7.dp))
+            Text("Made for your\neveryday moments.", color = Color.White, fontSize = 25.sp,
+                lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = DurgaGold, shape = RoundedCornerShape(50)) {
+                    Text("SHOP OUR COLLECTION", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        color = DurgaDeep, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(35.dp))
+            }
+        }
+
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("Search pickles, dry fruits...", color = Muted) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DurgaMaroon) }
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Shop by category", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedCategory == ProductCategory.ALL,
+                    onClick = { selectedCategory = ProductCategory.ALL }, label = { Text("All products") })
+                FilterChip(selected = selectedCategory == ProductCategory.PICKLES,
+                    onClick = { selectedCategory = ProductCategory.PICKLES }, label = { Text("Pickles") })
+                FilterChip(selected = selectedCategory == ProductCategory.DRY_FRUITS,
+                    onClick = { selectedCategory = ProductCategory.DRY_FRUITS }, label = { Text("Dry fruits") })
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (selectedCategory == ProductCategory.PICKLES) "Our pickles"
+                else if (selectedCategory == ProductCategory.DRY_FRUITS) "Dry fruit favourites"
+                else "Popular favourites",
+                color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+            )
+            Text("${visibleItems.size} items", color = Muted, fontSize = 12.sp)
+        }
+
+        if (visibleItems.isEmpty()) {
+            Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("No products found", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Try another search term.", color = Muted, fontSize = 13.sp)
+                }
+            }
+        } else {
+            visibleItems.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rowItems.forEach { item -> ProductCard(item = item, modifier = Modifier.weight(1f)) }
+                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = PaleGold) {
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Inventory2, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Our collection is growing", color = DurgaDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Product details and prices will appear here as the shop catalogue is connected.",
+                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        TextButton(onClick = onAdmin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Admin access", color = DurgaMaroon)
         }
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun CatalogueScreen(onBack: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                Text("  Back")
-            }
-            Spacer(Modifier.weight(1f))
-            Text("DURGA", color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                "Explore our products",
-                color = DurgaMaroon,
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "Fresh favourites, selected with care.",
-                color = Ink.copy(alpha = 0.75f),
-                fontSize = 14.sp
-            )
-        }
-        CatalogueSectionTitle("Pickles")
-        previewItems.filter { it.category == "Pickles" }.forEach { item ->
-            CatalogueItemCard(item)
-        }
-        CatalogueSectionTitle("Dry Fruits")
-        previewItems.filter { it.category == "Dry Fruits" }.forEach { item ->
-            CatalogueItemCard(item)
-        }
-        Text(
-            "Product names shown are an initial catalogue preview. Final items, pack sizes and prices will be loaded from the DURGA shop catalogue.",
-            color = Ink.copy(alpha = 0.65f),
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-        )
-    }
-}
-
-@Composable
-private fun CatalogueSectionTitle(title: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, color = DurgaMaroon, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier.size(34.dp).background(DurgaGold.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = DurgaMaroon)
-        }
-    }
-}
-
-@Composable
-private fun CatalogueItemCard(item: CatalogueItem) {
+private fun ProductCard(item: CatalogueItem, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = SoftCard.copy(alpha = 0.96f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Box(
-                modifier = Modifier.size(42.dp).background(DurgaGold.copy(alpha = 0.18f), RoundedCornerShape(13.dp)),
+                modifier = Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (item.category == ProductCategory.PICKLES) PaleRose else PaleGold),
                 contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = DurgaMaroon)
-            }
-            Column(modifier = Modifier.padding(start = 13.dp)) {
-                Text(item.name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(item.note, color = Ink.copy(alpha = 0.65f), fontSize = 12.sp)
+            ) { Text(item.symbol, fontSize = 42.sp) }
+            Spacer(Modifier.height(11.dp))
+            Text(item.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2)
+            Spacer(Modifier.height(3.dp))
+            Text(item.description, color = Muted, fontSize = 11.sp, minLines = 2, lineHeight = 15.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Explore", color = DurgaMaroon, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -276,10 +336,21 @@ private fun AdminLanding(onBack: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Surface(shape = RoundedCornerShape(22.dp), color = PaleGold, modifier = Modifier.size(76.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Storefront, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(34.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text("Admin workspace", color = DurgaMaroon, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Text("Admin login and order management will be added in a later milestone.", color = Ink)
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onBack) { Text("Back to welcome") }
+        Spacer(Modifier.height(10.dp))
+        Text("Admin login and order management will be added in a later milestone.",
+            color = Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(22.dp))
+        Button(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Default.ArrowBack, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Back to welcome")
+        }
     }
 }
