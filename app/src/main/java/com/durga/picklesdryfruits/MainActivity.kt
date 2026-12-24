@@ -146,7 +146,7 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.durga_watermark),
+                painter = painterResource(id = R.drawable.durga),
                 contentDescription = "Original DURGA Pickles and Dry Fruit House logo",
                 modifier = Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 12.dp),
                 contentScale = ContentScale.Fit
