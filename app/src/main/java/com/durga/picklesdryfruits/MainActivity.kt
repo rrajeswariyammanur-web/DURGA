@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,12 +118,20 @@ private data class DurgaProduct(
 private const val DURGA_PRODUCTS_API =
     "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=products"
 
+private object CatalogueMemoryCache {
+    @Volatile var value: CatalogueResponse? = null
+    @Volatile var savedAtMillis: Long = 0L
+    const val MAX_AGE_MILLIS = 60_000L
+}
+
 private data class CatalogueResponse(
     val products: List<DurgaProduct>,
     val categories: List<String>
 )
 
 private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispatchers.IO) {
+    val cached = CatalogueMemoryCache.value
+    if (cached != null && System.currentTimeMillis() - CatalogueMemoryCache.savedAtMillis < CatalogueMemoryCache.MAX_AGE_MILLIS) return@withContext cached
     val connection = (URL(DURGA_PRODUCTS_API).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 15000
@@ -170,7 +180,10 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
                 if (value.isNotBlank()) categories += value
             }
         }
-        CatalogueResponse(products, categories.distinct().sorted())
+        CatalogueResponse(products, categories.distinct().sorted()).also {
+            CatalogueMemoryCache.value = it
+            CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+        }
     } finally {
         connection.disconnect()
     }
@@ -278,95 +291,95 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
             (searchText.isBlank() || product.name.contains(searchText.trim(), ignoreCase = true))
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back to welcome", tint = DurgaMaroon)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("DURGA", color = DurgaMaroon, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text("Pickles & Dry Fruits", color = Muted, fontSize = 12.sp)
-            }
-            Surface(shape = CircleShape, color = PaleGold, modifier = Modifier.size(46.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Storefront, contentDescription = "DURGA store", tint = DurgaMaroon)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back to welcome", tint = DurgaMaroon)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("DURGA", color = DurgaMaroon, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text("Pickles & Dry Fruits", color = Muted, fontSize = 12.sp)
+                    }
+                    Surface(shape = CircleShape, color = PaleGold, modifier = Modifier.size(46.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Storefront, contentDescription = "DURGA store", tint = DurgaMaroon)
+                        }
+                    }
                 }
-            }
-        }
 
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(Brush.horizontalGradient(listOf(DurgaDeep, DurgaMaroon)))
-                .padding(20.dp)
-        ) {
-            Text("A little taste of tradition", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
-            Spacer(Modifier.height(7.dp))
-            Text("Made for your\neveryday moments.", color = Color.White, fontSize = 25.sp,
-                lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = DurgaGold, shape = RoundedCornerShape(50)) {
-                    Text("SHOP OUR COLLECTION", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        color = DurgaDeep, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(Brush.horizontalGradient(listOf(DurgaDeep, DurgaMaroon)))
+                        .padding(20.dp)
+                ) {
+                    Text("A little taste of tradition", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
+                    Spacer(Modifier.height(7.dp))
+                    Text("Made for your\neveryday moments.", color = Color.White, fontSize = 25.sp,
+                        lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = DurgaGold, shape = RoundedCornerShape(50)) {
+                            Text("SHOP OUR COLLECTION", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = DurgaDeep, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(35.dp))
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(35.dp))
-            }
-        }
 
-        OutlinedTextField(
-            value = searchText,
-            onValueChange = { searchText = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Search products...", color = Muted) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DurgaMaroon) }
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Shop by category", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = selectedCategory == "All products",
-                    onClick = { selectedCategory = "All products" },
-                    label = { Text("All products") }
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("Search products...", color = Muted) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DurgaMaroon) }
                 )
-                categories.forEach { category ->
-                    FilterChip(
-                        selected = selectedCategory.equals(category, ignoreCase = true),
-                        onClick = { selectedCategory = category },
-                        label = { Text(category) }
-                    )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Shop by category", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == "All products",
+                            onClick = { selectedCategory = "All products" },
+                            label = { Text("All products") }
+                        )
+                        categories.forEach { category ->
+                            FilterChip(
+                                selected = selectedCategory.equals(category, ignoreCase = true),
+                                onClick = { selectedCategory = category },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (selectedCategory == "All products") "Our products" else selectedCategory,
+                        color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("${visibleProducts.size} items", color = Muted, fontSize = 12.sp)
                 }
             }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (selectedCategory == "All products") "Our products" else selectedCategory,
-                color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            Text("${visibleProducts.size} items", color = Muted, fontSize = 12.sp)
         }
 
         when {
-            isApiLoading -> {
+            isApiLoading -> item {
                 Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("Loading products from DURGA catalogue...", modifier = Modifier.padding(22.dp),
-                        color = Muted, fontSize = 14.sp)
+                    Text("Loading products from DURGA catalogue...", modifier = Modifier.padding(22.dp), color = Muted, fontSize = 14.sp)
                 }
             }
-            apiError != null -> {
+            apiError != null -> item {
                 Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text("Unable to load products", color = DurgaMaroon, fontWeight = FontWeight.Bold)
@@ -374,7 +387,7 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                     }
                 }
             }
-            visibleProducts.isEmpty() -> {
+            visibleProducts.isEmpty() -> item {
                 Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(30.dp))
@@ -385,7 +398,7 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                 }
             }
             else -> {
-                visibleProducts.chunked(2).forEach { rowProducts ->
+                items(visibleProducts.chunked(2), key = { row -> row.first().code }) { rowProducts ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         rowProducts.forEach { product ->
                             ProductCard(product = product, modifier = Modifier.weight(1f))
@@ -396,10 +409,11 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
             }
         }
 
-        TextButton(onClick = onAdmin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Admin", color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        item {
+            TextButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) {
+                Text("Admin", color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -422,7 +436,7 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
                         model = product.imageUrl,
                         contentDescription = product.name,
                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(15.dp)),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                 } else {
                     Icon(Icons.Default.Inventory2, contentDescription = "Product image unavailable",
