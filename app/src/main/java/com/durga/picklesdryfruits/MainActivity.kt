@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
@@ -60,6 +61,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import org.json.JSONObject
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -99,19 +102,26 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class AppScreen { WELCOME, SHOP, ADMIN }
-private enum class ProductCategory { ALL, PICKLES, DRY_FRUITS }
 
-private data class CatalogueItem(
+private data class DurgaProduct(
+    val code: String,
     val name: String,
-    val category: ProductCategory,
-    val description: String,
-    val symbol: String
+    val category: String,
+    val price: Double,
+    val discount: Double,
+    val salePrice: Double,
+    val imageUrl: String
 )
 
 private const val DURGA_PRODUCTS_API =
     "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=products"
 
-private suspend fun fetchDurgaProductsJson(): String = withContext(Dispatchers.IO) {
+private data class CatalogueResponse(
+    val products: List<DurgaProduct>,
+    val categories: List<String>
+)
+
+private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispatchers.IO) {
     val connection = (URL(DURGA_PRODUCTS_API).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 15000
@@ -119,30 +129,52 @@ private suspend fun fetchDurgaProductsJson(): String = withContext(Dispatchers.I
         instanceFollowRedirects = true
         setRequestProperty("Accept", "application/json")
     }
-
     try {
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (status !in 200..299) {
-            throw IllegalStateException("Apps Script returned HTTP $status: $response")
+            throw IllegalStateException("Apps Script returned HTTP $status")
         }
-        response
+
+        val root = JSONObject(responseText)
+        if (!root.optBoolean("success", false)) {
+            throw IllegalStateException(root.optString("error", "Product API returned an error"))
+        }
+
+        val productArray = root.optJSONArray("products")
+            ?: throw IllegalStateException("The API response does not contain a products array")
+        val products = mutableListOf<DurgaProduct>()
+        for (index in 0 until productArray.length()) {
+            val item = productArray.optJSONObject(index) ?: continue
+            val name = item.optString("ITEM_NAME").trim()
+            if (name.isBlank()) continue
+            products += DurgaProduct(
+                code = item.optString("ITEM_CODE"),
+                name = name,
+                category = item.optString("ITEM_GROUP").trim(),
+                price = item.optDouble("ITEM_PRICE", 0.0),
+                discount = item.optDouble("ITEM_DISCOUNT", 0.0),
+                salePrice = item.optDouble("ITEM_SALE_PRICE", item.optDouble("ITEM_PRICE", 0.0)),
+                imageUrl = item.optString("ITEM_IMAGE_URL")
+                    .ifBlank { item.optString("ITEM_PICTURE") }
+                    .takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+            )
+        }
+
+        val categories = mutableListOf<String>()
+        val categoryArray = root.optJSONArray("categories")
+        if (categoryArray != null) {
+            for (index in 0 until categoryArray.length()) {
+                val value = categoryArray.optString(index).trim()
+                if (value.isNotBlank()) categories += value
+            }
+        }
+        CatalogueResponse(products, categories.distinct().sorted())
     } finally {
         connection.disconnect()
     }
 }
-
-private val catalogueItems = listOf(
-    CatalogueItem("Mango Pickle", ProductCategory.PICKLES, "A traditional favourite", "🥭"),
-    CatalogueItem("Lemon Pickle", ProductCategory.PICKLES, "A tangy everyday classic", "🍋"),
-    CatalogueItem("Mixed Pickle", ProductCategory.PICKLES, "A colourful flavourful blend", "🌶️"),
-    CatalogueItem("Gongura Pickle", ProductCategory.PICKLES, "A regional special", "🌿"),
-    CatalogueItem("Premium Cashews", ProductCategory.DRY_FRUITS, "A rich, crunchy snack", "🥜"),
-    CatalogueItem("Almonds", ProductCategory.DRY_FRUITS, "A wholesome favourite", "🌰"),
-    CatalogueItem("Pistachios", ProductCategory.DRY_FRUITS, "A delicious green bite", "💚"),
-    CatalogueItem("Raisins", ProductCategory.DRY_FRUITS, "Naturally sweet", "🍇")
-)
 
 @Composable
 private fun DurgaApp() {
@@ -220,9 +252,10 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
 
 @Composable
 private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
-    var selectedCategory by rememberSaveable { mutableStateOf(ProductCategory.ALL) }
+    var selectedCategory by rememberSaveable { mutableStateOf("All products") }
     var searchText by rememberSaveable { mutableStateOf("") }
-    var apiJson by remember { mutableStateOf<String?>(null) }
+    var products by remember { mutableStateOf<List<DurgaProduct>>(emptyList()) }
+    var categories by remember { mutableStateOf<List<String>>(emptyList()) }
     var apiError by remember { mutableStateOf<String?>(null) }
     var isApiLoading by remember { mutableStateOf(true) }
 
@@ -230,16 +263,19 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
         isApiLoading = true
         apiError = null
         try {
-            apiJson = fetchDurgaProductsJson()
+            val catalogue = fetchDurgaCatalogue()
+            products = catalogue.products
+            categories = catalogue.categories
         } catch (error: Exception) {
-            apiError = error.message ?: "Unable to connect to the product API."
+            apiError = error.message ?: "Unable to load products."
         } finally {
             isApiLoading = false
         }
     }
-    val visibleItems = catalogueItems.filter { item ->
-        (selectedCategory == ProductCategory.ALL || item.category == selectedCategory) &&
-            (searchText.isBlank() || item.name.contains(searchText, ignoreCase = true))
+
+    val visibleProducts = products.filter { product ->
+        (selectedCategory == "All products" || product.category.equals(selectedCategory, ignoreCase = true)) &&
+            (searchText.isBlank() || product.name.contains(searchText.trim(), ignoreCase = true))
     }
 
     Column(
@@ -283,92 +319,83 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = CardWhite,
-            shadowElevation = 2.dp
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Apps Script connection test",
-                    color = DurgaDeep,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                when {
-                    isApiLoading -> Text("Loading live product data...", color = Muted, fontSize = 13.sp)
-                    apiError != null -> Text("API error: $apiError", color = DurgaMaroon, fontSize = 12.sp)
-                    apiJson != null -> {
-                        Text("Live JSON response received", color = DurgaMaroon, fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold)
-                        Text(apiJson.orEmpty(), color = Ink, fontSize = 10.sp, lineHeight = 14.sp)
-                    }
-                }
-            }
-        }
-
         OutlinedTextField(
             value = searchText,
             onValueChange = { searchText = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Search pickles, dry fruits...", color = Muted) },
+            placeholder = { Text("Search products...", color = Muted) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = DurgaMaroon) }
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Shop by category", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = selectedCategory == ProductCategory.ALL,
-                    onClick = { selectedCategory = ProductCategory.ALL }, label = { Text("All products") })
-                FilterChip(selected = selectedCategory == ProductCategory.PICKLES,
-                    onClick = { selectedCategory = ProductCategory.PICKLES }, label = { Text("Pickles") })
-                FilterChip(selected = selectedCategory == ProductCategory.DRY_FRUITS,
-                    onClick = { selectedCategory = ProductCategory.DRY_FRUITS }, label = { Text("Dry fruits") })
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedCategory == "All products",
+                    onClick = { selectedCategory = "All products" },
+                    label = { Text("All products") }
+                )
+                categories.forEach { category ->
+                    FilterChip(
+                        selected = selectedCategory.equals(category, ignoreCase = true),
+                        onClick = { selectedCategory = category },
+                        label = { Text(category) }
+                    )
+                }
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (selectedCategory == ProductCategory.PICKLES) "Our pickles"
-                else if (selectedCategory == ProductCategory.DRY_FRUITS) "Dry fruit favourites"
-                else "Popular favourites",
-                color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                if (selectedCategory == "All products") "Our products" else selectedCategory,
+                color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
             )
-            Text("${visibleItems.size} items", color = Muted, fontSize = 12.sp)
+            Text("${visibleProducts.size} items", color = Muted, fontSize = 12.sp)
         }
 
-        if (visibleItems.isEmpty()) {
-            Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(30.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("No products found", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("Try another search term.", color = Muted, fontSize = 13.sp)
+        when {
+            isApiLoading -> {
+                Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Loading products from DURGA catalogue...", modifier = Modifier.padding(22.dp),
+                        color = Muted, fontSize = 14.sp)
                 }
             }
-        } else {
-            visibleItems.chunked(2).forEach { rowItems ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    rowItems.forEach { item -> ProductCard(item = item, modifier = Modifier.weight(1f)) }
-                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+            apiError != null -> {
+                Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text("Unable to load products", color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                        Text(apiError.orEmpty(), color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            visibleProducts.isEmpty() -> {
+                Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("No products found", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("Try another search or category.", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
+            else -> {
+                visibleProducts.chunked(2).forEach { rowProducts ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowProducts.forEach { product ->
+                            ProductCard(product = product, modifier = Modifier.weight(1f))
+                        }
+                        if (rowProducts.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
 
-        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = PaleGold) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Inventory2, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(25.dp))
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Our collection is growing", color = DurgaDeep, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("Product details and prices will appear here as the shop catalogue is connected.",
-                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-                }
-            }
-        }
         TextButton(onClick = onAdmin, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Admin", color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
@@ -377,28 +404,41 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
 }
 
 @Composable
-private fun ProductCard(item: CatalogueItem, modifier: Modifier = Modifier) {
+private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(15.dp))
-                    .background(if (item.category == ProductCategory.PICKLES) PaleRose else PaleGold),
+                modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (product.category.contains("PICKLE", true)) PaleRose else PaleGold),
                 contentAlignment = Alignment.Center
-            ) { Text(item.symbol, fontSize = 42.sp) }
-            Spacer(Modifier.height(11.dp))
-            Text(item.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2)
-            Spacer(Modifier.height(3.dp))
-            Text(item.description, color = Muted, fontSize = 11.sp, minLines = 2, lineHeight = 15.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Explore", color = DurgaMaroon, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(15.dp))
+            ) {
+                if (product.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = product.imageUrl,
+                        contentDescription = product.name,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(15.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(Icons.Default.Inventory2, contentDescription = "Product image unavailable",
+                        tint = DurgaMaroon, modifier = Modifier.size(38.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(product.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, minLines = 2)
+            Text(product.category, color = Muted, fontSize = 10.sp, maxLines = 1)
+            Spacer(Modifier.height(7.dp))
+            Text("₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
+                color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            if (product.discount > 0) {
+                Text("${product.discount}% OFF", color = Color(0xFF287A45),
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
