@@ -449,22 +449,26 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
 @Composable
 private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
     Card(
-        modifier = modifier,
+        modifier = modifier.height(390.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp)
+        ) {
+            // Fixed image slot keeps every product card aligned.
             Box(
-                modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(15.dp))
-                    .background(CardWhite),
+                modifier = Modifier.fillMaxWidth().height(170.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
                 if (product.imageUrl.isNotBlank()) {
                     AsyncImage(
                         model = product.imageUrl,
                         contentDescription = product.name,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(15.dp)),
+                        modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit
                     )
                 } else {
@@ -472,39 +476,59 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
                         tint = DurgaMaroon, modifier = Modifier.size(38.dp))
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(product.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, minLines = 2)
+            Spacer(Modifier.height(9.dp))
+            Text(
+                product.name,
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                minLines = 2,
+                lineHeight = 17.sp
+            )
+            Spacer(Modifier.height(3.dp))
             Text(product.category, color = Muted, fontSize = 10.sp, maxLines = 1)
-            Spacer(Modifier.height(7.dp))
-            if (product.discount > 0) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
+            Spacer(Modifier.height(6.dp))
+            // Fixed pricing slot: discount details appear only when applicable.
+            Column(
+                modifier = Modifier.fillMaxWidth().height(43.dp),
+                verticalArrangement = Arrangement.Top
+            ) {
+                if (product.discount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
+                            color = Muted,
+                            fontSize = 11.sp,
+                            textDecoration = TextDecoration.LineThrough,
+                            maxLines = 1
+                        )
+                        Text(
+                            "₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
+                            color = DurgaMaroon,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                    Text("${product.discount}% OFF", color = Color(0xFF287A45),
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                } else {
                     Text(
                         "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
-                        color = Muted,
-                        fontSize = 12.sp,
-                        textDecoration = TextDecoration.LineThrough
-                    )
-                    Text(
-                        "₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
                         color = DurgaMaroon,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
                 }
-                Text("${product.discount}% OFF", color = Color(0xFF287A45),
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            } else {
-                Text(
-                    "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
-                    color = DurgaMaroon,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
             }
+            // Reserved footer area for quantity and Add to Cart in a later release.
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(38.dp))
         }
     }
 }
