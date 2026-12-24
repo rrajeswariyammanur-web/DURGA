@@ -152,18 +152,21 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
                 shadowElevation = 5.dp
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.durga_watermark),
-                    contentDescription = "DURGA Pickles and Dry Fruits logo",
+                    painter = painterResource(id = R.mipmap.ic_launcher),
+                    contentDescription = "DURGA app icon",
                     modifier = Modifier.padding(14.dp),
                     contentScale = ContentScale.Fit
                 )
             }
             Spacer(Modifier.height(30.dp))
-            Text("Welcome to DURGA", color = DurgaDeep, fontSize = 29.sp,
+            Text("Welcome", color = DurgaDeep, fontSize = 29.sp,
                 fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            Text("Tradition in every taste.\nGoodness in every bite.", color = Muted,
-                fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text("DURGA Pickles and Dry Fruit House", color = DurgaMaroon, fontSize = 19.sp,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 25.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Badvel", color = Muted, fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(30.dp))
             Button(
                 onClick = onShop,
