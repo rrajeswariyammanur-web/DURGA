@@ -47,6 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,6 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val DurgaMaroon = Color(0xFF76283B)
 private val DurgaDeep = Color(0xFF4E1929)
@@ -101,6 +107,31 @@ private data class CatalogueItem(
     val description: String,
     val symbol: String
 )
+
+private const val DURGA_PRODUCTS_API =
+    "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=products"
+
+private suspend fun fetchDurgaProductsJson(): String = withContext(Dispatchers.IO) {
+    val connection = (URL(DURGA_PRODUCTS_API).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 15000
+        readTimeout = 30000
+        instanceFollowRedirects = true
+        setRequestProperty("Accept", "application/json")
+    }
+
+    try {
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) {
+            throw IllegalStateException("Apps Script returned HTTP $status: $response")
+        }
+        response
+    } finally {
+        connection.disconnect()
+    }
+}
 
 private val catalogueItems = listOf(
     CatalogueItem("Mango Pickle", ProductCategory.PICKLES, "A traditional favourite", "🥭"),
@@ -191,6 +222,21 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
 private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
     var selectedCategory by rememberSaveable { mutableStateOf(ProductCategory.ALL) }
     var searchText by rememberSaveable { mutableStateOf("") }
+    var apiJson by remember { mutableStateOf<String?>(null) }
+    var apiError by remember { mutableStateOf<String?>(null) }
+    var isApiLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        isApiLoading = true
+        apiError = null
+        try {
+            apiJson = fetchDurgaProductsJson()
+        } catch (error: Exception) {
+            apiError = error.message ?: "Unable to connect to the product API."
+        } finally {
+            isApiLoading = false
+        }
+    }
     val visibleItems = catalogueItems.filter { item ->
         (selectedCategory == ProductCategory.ALL || item.category == selectedCategory) &&
             (searchText.isBlank() || item.name.contains(searchText, ignoreCase = true))
@@ -234,6 +280,31 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Default.LocalFlorist, contentDescription = null, tint = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier.size(35.dp))
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = CardWhite,
+            shadowElevation = 2.dp
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Apps Script connection test",
+                    color = DurgaDeep,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                when {
+                    isApiLoading -> Text("Loading live product data...", color = Muted, fontSize = 13.sp)
+                    apiError != null -> Text("API error: $apiError", color = DurgaMaroon, fontSize = 12.sp)
+                    apiJson != null -> {
+                        Text("Live JSON response received", color = DurgaMaroon, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(apiJson.orEmpty(), color = Ink, fontSize = 10.sp, lineHeight = 14.sp)
+                    }
+                }
             }
         }
 
