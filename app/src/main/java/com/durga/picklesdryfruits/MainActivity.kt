@@ -113,7 +113,7 @@ private fun WatermarkBackground() {
         Image(
             painter = painterResource(id = R.drawable.durga_watermark),
             contentDescription = null,
-            modifier = Modifier.fillMaxWidth().alpha(0.34f),
+            modifier = Modifier.fillMaxWidth().alpha(0.12f),
             contentScale = ContentScale.Fit
         )
     }
