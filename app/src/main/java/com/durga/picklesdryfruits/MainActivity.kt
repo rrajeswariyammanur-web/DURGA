@@ -40,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +67,7 @@ import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import org.json.JSONObject
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -271,8 +273,9 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
     var categories by remember { mutableStateOf<List<String>>(emptyList()) }
     var apiError by remember { mutableStateOf<String?>(null) }
     var isApiLoading by remember { mutableStateOf(true) }
+    var reloadKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
         isApiLoading = true
         apiError = null
         try {
@@ -376,7 +379,26 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
         when {
             isApiLoading -> item {
                 Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("Loading products from DURGA catalogue...", modifier = Modifier.padding(22.dp), color = Muted, fontSize = 14.sp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = DurgaMaroon)
+                        Text(
+                            "Getting products, please wait...",
+                            color = DurgaMaroon,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "Please wait while we prepare our product catalogue for you.",
+                            color = Muted,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
             apiError != null -> item {
@@ -384,6 +406,13 @@ private fun ShopScreen(onBack: () -> Unit, onAdmin: () -> Unit) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text("Unable to load products", color = DurgaMaroon, fontWeight = FontWeight.Bold)
                         Text(apiError.orEmpty(), color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { reloadKey++ },
+                            colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
+                        ) {
+                            Text("Retry")
+                        }
                     }
                 }
             }
@@ -427,7 +456,7 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(15.dp))
+                modifier = Modifier.fillMaxWidth().height(156.dp).clip(RoundedCornerShape(15.dp))
                     .background(if (product.category.contains("PICKLE", true)) PaleRose else PaleGold),
                 contentAlignment = Alignment.Center
             ) {
@@ -448,11 +477,33 @@ private fun ProductCard(product: DurgaProduct, modifier: Modifier = Modifier) {
                 maxLines = 2, minLines = 2)
             Text(product.category, color = Muted, fontSize = 10.sp, maxLines = 1)
             Spacer(Modifier.height(7.dp))
-            Text("₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
-                color = DurgaMaroon, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             if (product.discount > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        textDecoration = TextDecoration.LineThrough
+                    )
+                    Text(
+                        "₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
+                        color = DurgaMaroon,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
                 Text("${product.discount}% OFF", color = Color(0xFF287A45),
                     fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Text(
+                    "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
+                    color = DurgaMaroon,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
         }
     }
