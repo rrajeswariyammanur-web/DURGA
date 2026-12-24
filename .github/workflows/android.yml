@@ -1,4 +1,4 @@
-name: Android CI
+name: Android CI and Release
 
 on:
   push:
@@ -7,25 +7,60 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      DURGA_KEYSTORE_BASE64: ${{ secrets.DURGA_KEYSTORE_BASE64 }}
+      DURGA_KEYSTORE_PASSWORD: ${{ secrets.DURGA_KEYSTORE_PASSWORD }}
+      DURGA_KEY_ALIAS: ${{ secrets.DURGA_KEY_ALIAS }}
+      DURGA_KEY_PASSWORD: ${{ secrets.DURGA_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+
+      - name: Build debug APK for testing
         run: gradle assembleDebug
-      - name: Upload debug APK
+
+      - name: Upload debug APK (separate .debug package; testing only)
         uses: actions/upload-artifact@v4
         with:
-          name: durga-debug-apk
+          name: durga-debug-testing-only
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Decode persistent release keystore
+        if: env.DURGA_KEYSTORE_BASE64 != ''
+        shell: bash
+        run: |
+          echo "$DURGA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/durga-release.jks"
+          echo "DURGA_KEYSTORE_PATH=$RUNNER_TEMP/durga-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: env.DURGA_KEYSTORE_BASE64 != '' && env.DURGA_KEYSTORE_PASSWORD != '' && env.DURGA_KEY_ALIAS != '' && env.DURGA_KEY_PASSWORD != ''
+        run: gradle assembleRelease
+
+      - name: Upload signed release APK
+        if: env.DURGA_KEYSTORE_BASE64 != '' && env.DURGA_KEYSTORE_PASSWORD != '' && env.DURGA_KEY_ALIAS != '' && env.DURGA_KEY_PASSWORD != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: durga-release-v${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Explain release signing setup is pending
+        if: env.DURGA_KEYSTORE_BASE64 == '' || env.DURGA_KEYSTORE_PASSWORD == '' || env.DURGA_KEY_ALIAS == '' || env.DURGA_KEY_PASSWORD == ''
+        run: echo "Debug test APK built. Signed release APK is not generated until all four DURGA signing secrets are configured."
