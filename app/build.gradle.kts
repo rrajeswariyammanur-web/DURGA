@@ -12,8 +12,29 @@ android {
         applicationId = "com.durga.picklesdryfruits"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    // Release signing is supplied by GitHub Actions environment variables.
+    // Never commit the keystore or its passwords to this repository.
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("DURGA_KEYSTORE_PATH")
+            val storePass = System.getenv("DURGA_KEYSTORE_PASSWORD")
+            val keyAliasValue = System.getenv("DURGA_KEY_ALIAS")
+            val keyPass = System.getenv("DURGA_KEY_PASSWORD")
+            if (!keystorePath.isNullOrBlank() &&
+                !storePass.isNullOrBlank() &&
+                !keyAliasValue.isNullOrBlank() &&
+                !keyPass.isNullOrBlank()
+            ) {
+                storeFile = file(keystorePath)
+                storePassword = storePass
+                keyAlias = keyAliasValue
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +44,7 @@ android {
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
