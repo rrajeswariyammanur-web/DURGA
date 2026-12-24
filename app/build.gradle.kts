@@ -12,8 +12,8 @@ android {
         applicationId = "com.durga.picklesdryfruits"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
     }
 
     // Release signing is supplied by GitHub Actions environment variables.
