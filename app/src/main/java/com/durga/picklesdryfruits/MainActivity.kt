@@ -145,25 +145,18 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Surface(
-                modifier = Modifier.size(260.dp),
-                shape = RoundedCornerShape(34.dp),
-                color = Color.White,
-                shadowElevation = 5.dp
-            ) {
-                Image(
-                    painter = painterResource(id = R.mipmap.ic_launcher),
-                    contentDescription = "DURGA app icon",
-                    modifier = Modifier.padding(14.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
-            Spacer(Modifier.height(30.dp))
-            Text("Welcome", color = DurgaDeep, fontSize = 29.sp,
-                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text("DURGA Pickles and Dry Fruit House", color = DurgaMaroon, fontSize = 19.sp,
-                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 25.sp)
+            Image(
+                painter = painterResource(id = R.drawable.durga_watermark),
+                contentDescription = "Original DURGA Pickles and Dry Fruit House logo",
+                modifier = Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 12.dp),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(Modifier.height(22.dp))
+            Text("Welcome", color = DurgaDeep, fontSize = 22.sp,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(7.dp))
+            Text("DURGA Pickles and Dry Fruit House", color = DurgaMaroon, fontSize = 23.sp,
+                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, lineHeight = 29.sp)
             Spacer(Modifier.height(5.dp))
             Text("Badvel", color = Muted, fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
