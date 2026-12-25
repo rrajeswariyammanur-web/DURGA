@@ -733,7 +733,7 @@ private fun CheckoutScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(product.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text("Original price: ₹%.2f".format(java.util.Locale("en", "IN"), product.price) + " each", color = Muted, fontSize = 12.sp)
-                    if (product.discount > 0) Text("Discount: ${product.discount}%  •  You save ₹%.2f".format(java.util.Locale("en", "IN"), (product.price - product.salePrice) * qty) + " total", color = Color(0xFF287A45), fontSize = 12.sp)
+                    if (product.discount > 0) Text("Discount: ${product.discount}%  •  You save ₹${"%.2f".format(java.util.Locale("en", "IN"), (product.price - product.salePrice) * qty)} total", color = Color(0xFF287A45), fontSize = 12.sp)
                     Text("Selling price: ₹%.2f".format(java.util.Locale("en", "IN"), unitPrice) + " each", color = DurgaMaroon, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text("Subtotal: ₹%.2f".format(java.util.Locale("en", "IN"), lineTotal), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
