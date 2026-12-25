@@ -208,20 +208,27 @@ private fun DurgaApp() {
         }
     }
     Surface(modifier = Modifier.fillMaxSize(), color = Cream) {
-        AnimatedContent(
-            targetState = screen,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "durga-screen-transition"
-        ) { current ->
-            when (current) {
-                AppScreen.WELCOME -> WelcomeScreen(
-                    onShop = { screen = AppScreen.SHOP },
-                    onAdmin = { screen = AppScreen.ADMIN }
-                )
-                AppScreen.SHOP -> ShopScreen(cart = cart, onCartChange = { cart = it }, onBack = { screen = AppScreen.WELCOME }, onCheckout = { screen = AppScreen.CHECKOUT })
-                AppScreen.CHECKOUT -> CheckoutScreen(cart = cart, products = CatalogueMemoryCache.value?.products.orEmpty(), onBackToShopping = { screen = AppScreen.SHOP }, onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP }, onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME })
-                AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
-            }
+        // Render only the active screen. This avoids keeping the outgoing screen
+        // composed while CheckoutScreen registers its PDF document launcher.
+        when (screen) {
+            AppScreen.WELCOME -> WelcomeScreen(
+                onShop = { screen = AppScreen.SHOP },
+                onAdmin = { screen = AppScreen.ADMIN }
+            )
+            AppScreen.SHOP -> ShopScreen(
+                cart = cart,
+                onCartChange = { cart = it },
+                onBack = { screen = AppScreen.WELCOME },
+                onCheckout = { screen = AppScreen.CHECKOUT }
+            )
+            AppScreen.CHECKOUT -> CheckoutScreen(
+                cart = cart,
+                products = CatalogueMemoryCache.value?.products.orEmpty(),
+                onBackToShopping = { screen = AppScreen.SHOP },
+                onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP },
+                onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME }
+            )
+            AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
         }
     }
 }
