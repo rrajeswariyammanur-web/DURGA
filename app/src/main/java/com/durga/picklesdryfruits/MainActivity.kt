@@ -221,6 +221,23 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
 private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
     var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var catalogue by remember { mutableStateOf(CatalogueMemoryCache.value) }
+    var catalogueLoading by remember { mutableStateOf(catalogue == null) }
+    var catalogueError by remember { mutableStateOf<String?>(null) }
+    var catalogueReload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(catalogueReload) {
+        catalogueLoading = catalogue == null
+        catalogueError = null
+        try {
+            catalogue = fetchDurgaCatalogue()
+        } catch (error: Exception) {
+            catalogueError = error.message ?: "Unable to load products."
+        } finally {
+            catalogueLoading = false
+        }
+    }
+
     BackHandler(enabled = screen != AppScreen.WELCOME) {
         screen = when (screen) {
             AppScreen.CHECKOUT -> AppScreen.SHOP
@@ -238,13 +255,18 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
             )
             AppScreen.SHOP -> ShopScreen(
                 cart = cart,
+                products = catalogue?.products.orEmpty(),
+                categories = catalogue?.categories.orEmpty(),
+                isApiLoading = catalogueLoading,
+                apiError = catalogueError,
+                onRetry = { catalogueReload++ },
                 onCartChange = { cart = it },
                 onBack = { screen = AppScreen.WELCOME },
                 onCheckout = { screen = AppScreen.CHECKOUT }
             )
             AppScreen.CHECKOUT -> CheckoutScreen(
                 cart = cart,
-                products = CatalogueMemoryCache.value?.products.orEmpty(),
+                products = catalogue?.products.orEmpty(),
                 onBackToShopping = { screen = AppScreen.SHOP },
                 onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP },
                 onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME }
@@ -324,29 +346,20 @@ private fun WelcomeScreen(onShop: () -> Unit, onAdmin: () -> Unit) {
 }
 
 @Composable
-private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) -> Unit, onBack: () -> Unit, onCheckout: () -> Unit) {
+private fun ShopScreen(
+    cart: Map<String, Int>,
+    products: List<DurgaProduct>,
+    categories: List<String>,
+    isApiLoading: Boolean,
+    apiError: String?,
+    onRetry: () -> Unit,
+    onCartChange: (Map<String, Int>) -> Unit,
+    onBack: () -> Unit,
+    onCheckout: () -> Unit
+) {
     var selectedQuantities by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var selectedCategory by rememberSaveable { mutableStateOf("All products") }
     var searchText by rememberSaveable { mutableStateOf("") }
-    var products by remember { mutableStateOf<List<DurgaProduct>>(emptyList()) }
-    var categories by remember { mutableStateOf<List<String>>(emptyList()) }
-    var apiError by remember { mutableStateOf<String?>(null) }
-    var isApiLoading by remember { mutableStateOf(true) }
-    var reloadKey by remember { mutableStateOf(0) }
-
-    LaunchedEffect(reloadKey) {
-        isApiLoading = true
-        apiError = null
-        try {
-            val catalogue = fetchDurgaCatalogue()
-            products = catalogue.products
-            categories = catalogue.categories
-        } catch (error: Exception) {
-            apiError = error.message ?: "Unable to load products."
-        } finally {
-            isApiLoading = false
-        }
-    }
 
     val visibleProducts = products.filter { product ->
         (selectedCategory == "All products" || product.category.equals(selectedCategory, ignoreCase = true)) &&
@@ -468,7 +481,7 @@ private fun ShopScreen(cart: Map<String, Int>, onCartChange: (Map<String, Int>) 
                         Text(apiError.orEmpty(), color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         Button(
-                            onClick = { reloadKey++ },
+                            onClick = onRetry,
                             colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
                         ) {
                             Text("Retry")
@@ -631,19 +644,41 @@ private fun CheckoutScreen(
     val discountTotal = originalTotal - finalTotal
     var orderId by rememberSaveable { mutableStateOf("") }
     var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
-    val pdfPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri ->
-        val bytes = pendingPdf
-        if (uri != null && bytes != null) {
-            try {
+    var showCustomerForm by rememberSaveable { mutableStateOf(false) }
+    var customerName by rememberSaveable { mutableStateOf("") }
+    var customerMobile by rememberSaveable { mutableStateOf("") }
+    var customerAddress by rememberSaveable { mutableStateOf("") }
+    var customerLandmark by rememberSaveable { mutableStateOf("") }
+    var customerError by remember { mutableStateOf<String?>(null) }
+
+    fun savePdfToDownloads(bytes: ByteArray, id: String) {
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val fileName = "Durga-${id}_${timestamp}.pdf"
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Unable to create PDF in Downloads")
                 context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                android.widget.Toast.makeText(context, "Bill PDF saved successfully", android.widget.Toast.LENGTH_LONG).show()
-            } catch (error: Exception) {
-                android.widget.Toast.makeText(context, "Unable to save PDF: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
+                    ?: throw IllegalStateException("Unable to write PDF")
+                values.clear()
+                values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+            } else {
+                val directory = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                    ?: throw IllegalStateException("Downloads folder is unavailable")
+                val file = java.io.File(directory, fileName)
+                file.writeBytes(bytes)
             }
+            android.widget.Toast.makeText(context, "Saved as $fileName in Downloads", android.widget.Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(context, "Unable to save PDF: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
         }
-        pendingPdf = null
     }
 
     fun makeBillPdf(id: String): ByteArray {
@@ -662,6 +697,11 @@ private fun CheckoutScreen(
         canvas.drawText("Contact: 9XXXXXXXXX (demo number)", 40f, 101f, paint)
         canvas.drawText("Order ID: $id", 40f, 130f, paint)
         canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", 40f, 151f, paint)
+        paint.textSize = 12f
+        canvas.drawText("Customer: ${customerName.take(42)}", 40f, 174f, paint)
+        canvas.drawText("Mobile: ${customerMobile.take(20)}", 40f, 193f, paint)
+        canvas.drawText("Address: ${customerAddress.take(55)}", 40f, 212f, paint)
+        canvas.drawText("Landmark: ${customerLandmark.take(45)}", 40f, 231f, paint)
 
         try {
             val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga)
@@ -674,14 +714,14 @@ private fun CheckoutScreen(
         } catch (_: Exception) { }
 
         paint.color = android.graphics.Color.DKGRAY
-        canvas.drawLine(40f, 170f, 555f, 170f, paint)
+        canvas.drawLine(40f, 248f, 555f, 248f, paint)
         paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        canvas.drawText("Item", 40f, 195f, paint)
-        canvas.drawText("Qty", 315f, 195f, paint)
-        canvas.drawText("Rate", 375f, 195f, paint)
-        canvas.drawText("Amount", 465f, 195f, paint)
+        canvas.drawText("Item", 40f, 273f, paint)
+        canvas.drawText("Qty", 315f, 273f, paint)
+        canvas.drawText("Rate", 375f, 273f, paint)
+        canvas.drawText("Amount", 465f, 273f, paint)
         paint.typeface = android.graphics.Typeface.DEFAULT
-        var y = 222f
+        var y = 300f
         selectedProducts.forEach { product ->
             val qty = cart[product.id] ?: 0
             val rate = if (product.discount > 0) product.salePrice else product.price
@@ -759,7 +799,7 @@ private fun CheckoutScreen(
             }
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = { orderId = "DUR${(100000..999999).random()}"; pendingPdf = makeBillPdf(orderId) },
+                onClick = { showCustomerForm = true; customerError = null },
                 enabled = selectedProducts.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon),
@@ -770,6 +810,45 @@ private fun CheckoutScreen(
                 Text("Submit Order", fontWeight = FontWeight.Bold)
             }
         }
+    }
+
+    if (showCustomerForm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCustomerForm = false },
+            title = { Text("Customer Details", color = DurgaMaroon, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    OutlinedTextField(value = customerName, onValueChange = { customerName = it; customerError = null }, label = { Text("Customer Name") }, singleLine = true)
+                    OutlinedTextField(value = customerMobile, onValueChange = { customerMobile = it.filter { ch -> ch.isDigit() }.take(10); customerError = null }, label = { Text("Mobile Number") }, singleLine = true)
+                    OutlinedTextField(value = customerAddress, onValueChange = { customerAddress = it; customerError = null }, label = { Text("Address") }, minLines = 2)
+                    OutlinedTextField(value = customerLandmark, onValueChange = { customerLandmark = it; customerError = null }, label = { Text("Landmark") }, singleLine = true)
+                    if (customerError != null) Text(customerError.orEmpty(), color = Color.Red, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        customerError = when {
+                            customerName.isBlank() -> "Please enter customer name."
+                            customerMobile.length != 10 -> "Enter a valid 10-digit mobile number."
+                            customerAddress.isBlank() -> "Please enter address."
+                            customerLandmark.isBlank() -> "Please enter landmark."
+                            else -> null
+                        }
+                        if (customerError == null) {
+                            orderId = "DUR${(100000..999999).random()}"
+                            pendingPdf = makeBillPdf(orderId)
+                            showCustomerForm = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
+                ) { Text("Submit Details") }
+            },
+            dismissButton = { TextButton(onClick = { showCustomerForm = false }) { Text("Cancel") } }
+        )
     }
 
     if (orderId.isNotBlank()) {
@@ -786,9 +865,7 @@ private fun CheckoutScreen(
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
-                        pendingPdf?.let {
-                            pdfPicker.launch("DURGA_Bill_$orderId.pdf")
-                        }
+                        pendingPdf?.let { savePdfToDownloads(it, orderId) }
                     }) {
                         Icon(Icons.Default.ArrowForward, contentDescription = null)
                         Spacer(Modifier.width(5.dp))
