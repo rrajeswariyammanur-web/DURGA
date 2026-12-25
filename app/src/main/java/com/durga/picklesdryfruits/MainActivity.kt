@@ -161,8 +161,8 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
     if (cached != null && System.currentTimeMillis() - CatalogueMemoryCache.savedAtMillis < CatalogueMemoryCache.MAX_AGE_MILLIS) return@withContext cached
     val connection = (URL(DURGA_PRODUCTS_API).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        connectTimeout = 15000
-        readTimeout = 30000
+        connectTimeout = 30000
+        readTimeout = 90000
         instanceFollowRedirects = true
         setRequestProperty("Accept", "application/json")
     }
