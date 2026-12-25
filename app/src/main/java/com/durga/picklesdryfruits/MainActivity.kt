@@ -669,13 +669,23 @@ private fun CheckoutScreen(
                 values.clear()
                 values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
                 context.contentResolver.update(uri, values, null, null)
+                android.widget.Toast.makeText(context, "Receipt saved. Opening PDF...", android.widget.Toast.LENGTH_LONG).show()
+                val viewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/pdf")
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try {
+                    context.startActivity(android.content.Intent.createChooser(viewIntent, "Open receipt"))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, "PDF saved in Downloads. Install a PDF viewer to open it.", android.widget.Toast.LENGTH_LONG).show()
+                }
             } else {
                 val directory = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
                     ?: throw IllegalStateException("Downloads folder is unavailable")
                 val file = java.io.File(directory, fileName)
                 file.writeBytes(bytes)
+                android.widget.Toast.makeText(context, "Receipt saved at $fileName. Open it from DURGA app storage.", android.widget.Toast.LENGTH_LONG).show()
             }
-            android.widget.Toast.makeText(context, "Saved as $fileName in Downloads", android.widget.Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             android.widget.Toast.makeText(context, "Unable to save PDF: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
         }
@@ -729,12 +739,12 @@ private fun CheckoutScreen(
             paint.color = maroon
             paint.textSize = if (firstPage) 22f else 18f
             paint.typeface = bold
-            canvas.drawText(if (firstPage) "DURGA Pickles and Dry Fruits" else "DURGA Pickles and Dry Fruits - Continued", left, 55f, paint)
+            canvas.drawText(if (firstPage) "DURGA Pickles and Dry Fruits" else "DURGA Pickles and Dry Fruits (continued)", 555f - paint.measureText(if (firstPage) "DURGA Pickles and Dry Fruits" else "DURGA Pickles and Dry Fruits (continued)"), 55f, paint)
             paint.textSize = 14f
             paint.typeface = android.graphics.Typeface.DEFAULT
             canvas.drawText("Badvel", left, 80f, paint)
             if (firstPage) {
-                canvas.drawText("Contact: 9XXXXXXXXX (demo number)", left, 101f, paint)
+                canvas.drawText("Contact: 9999999999", left, 101f, paint)
                 canvas.drawText("Order ID: $id", left, 130f, paint)
                 canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", left, 151f, paint)
                 paint.textSize = 12f
