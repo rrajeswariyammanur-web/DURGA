@@ -92,6 +92,19 @@ private val PaleGold = Color(0xFFF7EEDB)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                getSharedPreferences("durga_diagnostics", MODE_PRIVATE)
+                    .edit()
+                    .putString("last_crash", android.util.Log.getStackTraceString(error))
+                    .commit()
+            } catch (_: Exception) { }
+            previousHandler?.uncaughtException(thread, error)
+                ?: android.os.Process.killProcess(android.os.Process.myPid())
+        }
+        val savedCrash = getSharedPreferences("durga_diagnostics", MODE_PRIVATE)
+            .getString("last_crash", null)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -103,7 +116,15 @@ class MainActivity : ComponentActivity() {
                     onBackground = Ink,
                     onSurface = Ink
                 )
-            ) { DurgaApp() }
+            ) {
+                DurgaApp(
+                    crashReport = savedCrash,
+                    onCrashReportCopied = {
+                        getSharedPreferences("durga_diagnostics", MODE_PRIVATE)
+                            .edit().remove("last_crash").apply()
+                    }
+                )
+            }
         }
     }
 }
@@ -197,7 +218,7 @@ private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispa
 }
 
 @Composable
-private fun DurgaApp() {
+private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
     var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     BackHandler(enabled = screen != AppScreen.WELCOME) {
@@ -230,6 +251,25 @@ private fun DurgaApp() {
             )
             AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
         }
+    }
+    if (!crashReport.isNullOrBlank()) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { },
+            title = { Text("DURGA crash details", color = DurgaMaroon, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "The app saved the error from the previous crash. Tap Copy details and send the copied text to me.",
+                    color = Ink
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(crashReport))
+                    onCrashReportCopied()
+                }) { Text("Copy details") }
+            }
+        )
     }
 }
 
