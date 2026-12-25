@@ -382,11 +382,7 @@ private fun ShopScreen(
                         Text("DURGA", color = DurgaMaroon, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                         Text("Pickles & Dry Fruits", color = Muted, fontSize = 12.sp)
                     }
-                    Surface(shape = CircleShape, color = PaleGold, modifier = Modifier.size(46.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Storefront, contentDescription = "DURGA store", tint = DurgaMaroon)
-                        }
-                    }
+
                 }
 
                 Column(
@@ -539,17 +535,17 @@ private fun ShopScreen(
 @Composable
 private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: (Int) -> Unit, onAddToCart: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = modifier.height(430.dp),
+        modifier = modifier.height(340.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(10.dp)
+            modifier = Modifier.fillMaxSize().padding(8.dp)
         ) {
             // Fixed image slot keeps every product card aligned.
             Box(
-                modifier = Modifier.fillMaxWidth().height(145.dp)
+                modifier = Modifier.fillMaxWidth().height(112.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White),
                 contentAlignment = Alignment.Center
@@ -566,7 +562,7 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
                         tint = DurgaMaroon, modifier = Modifier.size(38.dp))
                 }
             }
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
                 product.name,
                 color = Ink,
@@ -576,12 +572,12 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
                 minLines = 2,
                 lineHeight = 17.sp
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(product.category, color = Muted, fontSize = 10.sp, maxLines = 1)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(5.dp))
             // Fixed pricing slot: discount details appear only when applicable.
             Column(
-                modifier = Modifier.fillMaxWidth().height(43.dp),
+                modifier = Modifier.fillMaxWidth().height(38.dp),
                 verticalArrangement = Arrangement.Top
             ) {
                 if (product.discount > 0) {
@@ -592,25 +588,25 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
                         Text(
                             "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
                             color = Muted,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             textDecoration = TextDecoration.LineThrough,
                             maxLines = 1
                         )
                         Text(
                             "₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
                             color = DurgaMaroon,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1
                         )
                     }
                     Text("${product.discount}% OFF", color = Color(0xFF287A45),
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 } else {
                     Text(
                         "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
                         color = DurgaMaroon,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -618,12 +614,12 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
             }
             Spacer(Modifier.weight(1f))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onQuantityChange((quantity - 1).coerceAtLeast(1)) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
-                Text(quantity.toString(), color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                IconButton(onClick = { onQuantityChange((quantity - 1).coerceAtLeast(1)) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Remove, contentDescription = "Decrease quantity", tint = DurgaMaroon) }
+                Text(quantity.toString(), color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp))
                 IconButton(onClick = { onQuantityChange(quantity + 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Add, contentDescription = "Increase quantity", tint = DurgaMaroon) }
             }
-            Spacer(Modifier.height(4.dp))
-            Button(onClick = onAddToCart, modifier = Modifier.fillMaxWidth().height(38.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) { Text("Add to Cart", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(3.dp))
+            Button(onClick = onAddToCart, modifier = Modifier.fillMaxWidth().height(36.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp), shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) { Text("Add to Cart", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
