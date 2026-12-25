@@ -683,72 +683,121 @@ private fun CheckoutScreen(
 
     fun makeBillPdf(id: String): ByteArray {
         val document = android.graphics.pdf.PdfDocument()
-        val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create()
-        val page = document.startPage(pageInfo)
-        val canvas = page.canvas
+        val pageWidth = 595
+        val pageHeight = 842
+        val left = 40f
+        val right = 555f
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        paint.color = android.graphics.Color.rgb(78, 25, 41)
-        paint.textSize = 22f
-        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        canvas.drawText("DURGA Pickles and Dry Fruits", 40f, 55f, paint)
-        paint.textSize = 14f
-        paint.typeface = android.graphics.Typeface.DEFAULT
-        canvas.drawText("Badvel", 40f, 80f, paint)
-        canvas.drawText("Contact: 9XXXXXXXXX (demo number)", 40f, 101f, paint)
-        canvas.drawText("Order ID: $id", 40f, 130f, paint)
-        canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", 40f, 151f, paint)
-        paint.textSize = 12f
-        canvas.drawText("Customer: ${customerName.take(42)}", 40f, 174f, paint)
-        canvas.drawText("Mobile: ${customerMobile.take(20)}", 40f, 193f, paint)
-        canvas.drawText("Address: ${customerAddress.take(55)}", 40f, 212f, paint)
-        canvas.drawText("Landmark: ${customerLandmark.take(45)}", 40f, 231f, paint)
+        val maroon = android.graphics.Color.rgb(78, 25, 41)
+        val bold = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        var pageNumber = 0
+        var page: android.graphics.pdf.PdfDocument.Page
+        var canvas: android.graphics.Canvas
+        var y = 0f
 
-        try {
-            val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga)
-            if (logo != null) {
-                val scaled = android.graphics.Bitmap.createScaledBitmap(logo, 95, 75, true)
-                canvas.drawBitmap(scaled, 455f, 20f, paint)
-                if (scaled !== logo) scaled.recycle()
-                logo.recycle()
+        fun drawColumnHeadings(top: Float) {
+            paint.color = android.graphics.Color.DKGRAY
+            paint.textSize = 12f
+            paint.typeface = bold
+            canvas.drawLine(left, top - 22f, right, top - 22f, paint)
+            canvas.drawText("Item", 40f, top, paint)
+            canvas.drawText("Qty", 315f, top, paint)
+            canvas.drawText("Rate", 375f, top, paint)
+            canvas.drawText("Amount", 465f, top, paint)
+            canvas.drawLine(left, top + 8f, right, top + 8f, paint)
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            y = top + 30f
+        }
+
+        fun drawFooter() {
+            paint.color = android.graphics.Color.DKGRAY
+            paint.textSize = 10f
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            canvas.drawText("Thank you for shopping with DURGA!", left, 815f, paint)
+            canvas.drawText("Page $pageNumber", 505f, 815f, paint)
+        }
+
+        fun startNewPage(firstPage: Boolean) {
+            if (pageNumber > 0) {
+                drawFooter()
+                document.finishPage(page)
             }
-        } catch (_: Exception) { }
+            pageNumber += 1
+            val info = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            page = document.startPage(info)
+            canvas = page.canvas
+            paint.color = maroon
+            paint.textSize = if (firstPage) 22f else 18f
+            paint.typeface = bold
+            canvas.drawText(if (firstPage) "DURGA Pickles and Dry Fruits" else "DURGA Pickles and Dry Fruits - Continued", left, 55f, paint)
+            paint.textSize = 14f
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            canvas.drawText("Badvel", left, 80f, paint)
+            if (firstPage) {
+                canvas.drawText("Contact: 9XXXXXXXXX (demo number)", left, 101f, paint)
+                canvas.drawText("Order ID: $id", left, 130f, paint)
+                canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", left, 151f, paint)
+                paint.textSize = 12f
+                canvas.drawText("Customer: ${customerName.take(42)}", left, 174f, paint)
+                canvas.drawText("Mobile: ${customerMobile.take(20)}", left, 193f, paint)
+                canvas.drawText("Address: ${customerAddress.take(55)}", left, 212f, paint)
+                canvas.drawText("Landmark: ${customerLandmark.take(45)}", left, 231f, paint)
+                try {
+                    val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga)
+                    if (logo != null) {
+                        val maxWidth = 125f
+                        val maxHeight = 105f
+                        val scale = minOf(maxWidth / logo.width, maxHeight / logo.height)
+                        val bitmapWidth = (logo.width * scale).toInt().coerceAtLeast(1)
+                        val bitmapHeight = (logo.height * scale).toInt().coerceAtLeast(1)
+                        val scaled = android.graphics.Bitmap.createScaledBitmap(logo, bitmapWidth, bitmapHeight, true)
+                        canvas.drawBitmap(scaled, 555f - bitmapWidth, 18f, paint)
+                        if (scaled !== logo) scaled.recycle()
+                        logo.recycle()
+                    }
+                } catch (_: Exception) { }
+                drawColumnHeadings(273f)
+            } else {
+                paint.textSize = 12f
+                canvas.drawText("Order ID: $id", left, 105f, paint)
+                drawColumnHeadings(145f)
+            }
+        }
 
-        paint.color = android.graphics.Color.DKGRAY
-        canvas.drawLine(40f, 248f, 555f, 248f, paint)
-        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        canvas.drawText("Item", 40f, 273f, paint)
-        canvas.drawText("Qty", 315f, 273f, paint)
-        canvas.drawText("Rate", 375f, 273f, paint)
-        canvas.drawText("Amount", 465f, 273f, paint)
-        paint.typeface = android.graphics.Typeface.DEFAULT
-        var y = 300f
+        startNewPage(true)
         selectedProducts.forEach { product ->
+            if (y > 770f) startNewPage(false)
             val qty = cart[product.id] ?: 0
             val rate = if (product.discount > 0) product.salePrice else product.price
             val amount = rate * qty
-            val itemName = if (product.name.length >  35) product.name.take(32) + "..." else product.name
+            val itemName = if (product.name.length > 35) product.name.take(32) + "..." else product.name
+            paint.color = android.graphics.Color.DKGRAY
+            paint.textSize = 12f
+            paint.typeface = android.graphics.Typeface.DEFAULT
             canvas.drawText(itemName, 40f, y, paint)
             canvas.drawText(qty.toString(), 320f, y, paint)
             canvas.drawText("₹%.2f".format(java.util.Locale("en", "IN"), rate), 375f, y, paint)
             canvas.drawText("₹%.2f".format(java.util.Locale("en", "IN"), amount), 465f, y, paint)
             y += 25f
-            if (y > 735f) return@forEach
         }
+
+        // Keep the complete bill summary together on the final page.
+        if (y > 690f) startNewPage(false)
         paint.color = android.graphics.Color.DKGRAY
-        canvas.drawLine(40f, y + 5f, 555f, y + 5f, paint)
-        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-        y += 32f
+        paint.textSize = 12f
+        paint.typeface = bold
+        canvas.drawLine(left, y + 5f, right, y + 5f, paint)
+        y += 34f
         canvas.drawText("Original total: ₹%.2f".format(java.util.Locale("en", "IN"), originalTotal), 350f, y, paint)
         y += 24f
         canvas.drawText("Discount: ₹%.2f".format(java.util.Locale("en", "IN"), discountTotal), 350f, y, paint)
-        y += 28f
-        paint.color = android.graphics.Color.rgb(118, 40, 59)
+        y += 30f
+        paint.color = maroon
         paint.textSize = 17f
         canvas.drawText("Final total: ₹%.2f".format(java.util.Locale("en", "IN"), finalTotal), 350f, y, paint)
-        paint.textSize = 11f
-        paint.color = android.graphics.Color.DKGRAY
-        canvas.drawText("Thank you for shopping with DURGA!", 40f, 805f, paint)
+        drawFooter()
         document.finishPage(page)
+
         val output = java.io.ByteArrayOutputStream()
         document.writeTo(output)
         document.close()
