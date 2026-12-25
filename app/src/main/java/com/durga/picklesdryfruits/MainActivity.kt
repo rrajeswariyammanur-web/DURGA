@@ -736,50 +736,56 @@ private fun CheckoutScreen(
             val info = android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
             page = document.startPage(info)
             canvas = page.canvas
+
+            // Repeat the complete shop header and the original DURGA logo on every page.
             paint.color = maroon
+            paint.textSize = 21f
             paint.typeface = bold
-            if (firstPage) {
-                // Keep the shop heading in the left column so it never collides with the logo.
-                paint.textSize = 19f
-                canvas.drawText("DURGA Pickles and", left, 48f, paint)
-                canvas.drawText("Dry Fruits", left, 71f, paint)
-            } else {
-                paint.textSize = 18f
-                val continuedTitle = "DURGA Pickles and Dry Fruits (continued)"
-                canvas.drawText(continuedTitle, right - paint.measureText(continuedTitle), 55f, paint)
-            }
-            paint.textSize = 14f
+            canvas.drawText("DURGA Pickles and Dry Fruits", left, 48f, paint)
+            paint.textSize = 15f
             paint.typeface = android.graphics.Typeface.DEFAULT
-            canvas.drawText("Badvel", left, if (firstPage) 98f else 80f, paint)
+            canvas.drawText("Badvel", left, 76f, paint)
+            canvas.drawText("Contact: 9999999999", left, 100f, paint)
+
+            // Use the requested original DURGA image. Decode at source resolution and
+            // render with filtered scaling so the larger receipt logo remains smooth.
+            try {
+                val options = android.graphics.BitmapFactory.Options().apply { inScaled = false }
+                val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga, options)
+                if (logo != null) {
+                    val maxWidth = 190f
+                    val maxHeight = 145f
+                    val scale = minOf(maxWidth / logo.width, maxHeight / logo.height)
+                    val bitmapWidth = (logo.width * scale).toInt().coerceAtLeast(1)
+                    val bitmapHeight = (logo.height * scale).toInt().coerceAtLeast(1)
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(logo, bitmapWidth, bitmapHeight, true)
+                    val logoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(scaled, right - bitmapWidth, 15f, logoPaint)
+                    if (scaled !== logo) scaled.recycle()
+                    logo.recycle()
+                }
+            } catch (_: Exception) { }
+
+            paint.color = maroon
+            paint.typeface = android.graphics.Typeface.DEFAULT
+            paint.textSize = 12f
             if (firstPage) {
-                canvas.drawText("Contact: 9999999999", left, 119f, paint)
-                canvas.drawText("Order ID: $id", left, 148f, paint)
-                canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", left, 169f, paint)
-                paint.textSize = 12f
-                canvas.drawText("Customer: ${customerName.take(32)}", left, 192f, paint)
-                canvas.drawText("Mobile: ${customerMobile.take(18)}", left, 211f, paint)
-                canvas.drawText("Address: ${customerAddress.take(38)}", left, 230f, paint)
-                canvas.drawText("Landmark: ${customerLandmark.take(30)}", left, 249f, paint)
-                try {
-                    // Use the newly uploaded high-quality repository logo, not the old durga.webp.
-                    val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga1)
-                    if (logo != null) {
-                        val maxWidth = 175f
-                        val maxHeight = 175f
-                        val scale = minOf(maxWidth / logo.width, maxHeight / logo.height)
-                        val bitmapWidth = (logo.width * scale).toInt().coerceAtLeast(1)
-                        val bitmapHeight = (logo.height * scale).toInt().coerceAtLeast(1)
-                        val scaled = android.graphics.Bitmap.createScaledBitmap(logo, bitmapWidth, bitmapHeight, true)
-                        canvas.drawBitmap(scaled, 555f - bitmapWidth, 18f, paint)
-                        if (scaled !== logo) scaled.recycle()
-                        logo.recycle()
-                    }
-                } catch (_: Exception) { }
-                drawColumnHeadings(273f)
+                canvas.drawText("Order ID: $id", left, 139f, paint)
+                canvas.drawText("Date: ${java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", left, 160f, paint)
+                canvas.drawText("Customer: ${customerName.take(42)}", left, 184f, paint)
+                canvas.drawText("Mobile: ${customerMobile.take(20)}", left, 205f, paint)
+                canvas.drawText("Address: ${customerAddress.take(55)}", left, 226f, paint)
+                canvas.drawText("Landmark: ${customerLandmark.take(45)}", left, 247f, paint)
+                drawColumnHeadings(278f)
             } else {
+                paint.color = maroon
+                paint.textSize = 13f
+                paint.typeface = bold
+                canvas.drawText("Continued", left, 139f, paint)
                 paint.textSize = 12f
-                canvas.drawText("Order ID: $id", left, 105f, paint)
-                drawColumnHeadings(145f)
+                paint.typeface = android.graphics.Typeface.DEFAULT
+                canvas.drawText("Order ID: $id", left, 160f, paint)
+                drawColumnHeadings(190f)
             }
         }
 
