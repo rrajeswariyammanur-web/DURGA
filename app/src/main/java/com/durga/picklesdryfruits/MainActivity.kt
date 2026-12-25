@@ -691,8 +691,8 @@ private fun CheckoutScreen(
         val maroon = android.graphics.Color.rgb(78, 25, 41)
         val bold = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         var pageNumber = 0
-        var page: android.graphics.pdf.PdfDocument.Page
-        var canvas: android.graphics.Canvas
+        lateinit var page: android.graphics.pdf.PdfDocument.Page
+        lateinit var canvas: android.graphics.Canvas
         var y = 0f
 
         fun drawColumnHeadings(top: Float) {
