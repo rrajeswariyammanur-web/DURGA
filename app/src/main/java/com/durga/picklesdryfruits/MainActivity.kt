@@ -737,34 +737,18 @@ private fun CheckoutScreen(
             page = document.startPage(info)
             canvas = page.canvas
 
-            // Repeat the complete shop header and the original DURGA logo on every page.
+            // The three-line shop header is centered against the full A4 page width
+            // on every page, independently of the logo or the details below it.
             paint.color = maroon
+            paint.textAlign = android.graphics.Paint.Align.CENTER
             paint.textSize = 21f
             paint.typeface = bold
-            canvas.drawText("DURGA Pickles and Dry Fruits", left, 48f, paint)
+            canvas.drawText("DURGA Pickles and Dry Fruits", pageWidth / 2f, 48f, paint)
             paint.textSize = 15f
             paint.typeface = android.graphics.Typeface.DEFAULT
-            canvas.drawText("Badvel", left, 76f, paint)
-            canvas.drawText("Contact: 9999999999", left, 100f, paint)
-
-            // Use the requested original DURGA image. Decode at source resolution and
-            // render with filtered scaling so the larger receipt logo remains smooth.
-            try {
-                val options = android.graphics.BitmapFactory.Options().apply { inScaled = false }
-                val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga, options)
-                if (logo != null) {
-                    val maxWidth = 190f
-                    val maxHeight = 145f
-                    val scale = minOf(maxWidth / logo.width, maxHeight / logo.height)
-                    val bitmapWidth = (logo.width * scale).toInt().coerceAtLeast(1)
-                    val bitmapHeight = (logo.height * scale).toInt().coerceAtLeast(1)
-                    val scaled = android.graphics.Bitmap.createScaledBitmap(logo, bitmapWidth, bitmapHeight, true)
-                    val logoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-                    canvas.drawBitmap(scaled, right - bitmapWidth, 15f, logoPaint)
-                    if (scaled !== logo) scaled.recycle()
-                    logo.recycle()
-                }
-            } catch (_: Exception) { }
+            canvas.drawText("Badvel", pageWidth / 2f, 76f, paint)
+            canvas.drawText("Contact: 9999999999", pageWidth / 2f, 100f, paint)
+            paint.textAlign = android.graphics.Paint.Align.LEFT
 
             paint.color = maroon
             paint.typeface = android.graphics.Typeface.DEFAULT
@@ -776,15 +760,37 @@ private fun CheckoutScreen(
                 canvas.drawText("Mobile: ${customerMobile.take(20)}", left, 205f, paint)
                 canvas.drawText("Address: ${customerAddress.take(55)}", left, 226f, paint)
                 canvas.drawText("Landmark: ${customerLandmark.take(45)}", left, 247f, paint)
+
+                // Use only the original drawable-nodpi/durga.webp on page one.
+                // Draw directly from the decoded source into a proportional destination
+                // rectangle; avoid a lower-resolution intermediate bitmap.
+                try {
+                    val options = android.graphics.BitmapFactory.Options().apply { inScaled = false }
+                    val logo = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.durga, options)
+                    if (logo != null) {
+                        val logoArea = android.graphics.RectF(390f, 125f, right, 260f)
+                        val scale = minOf(logoArea.width() / logo.width, logoArea.height() / logo.height)
+                        val width = logo.width * scale
+                        val height = logo.height * scale
+                        val leftEdge = logoArea.centerX() - width / 2f
+                        val topEdge = logoArea.centerY() - height / 2f
+                        val destination = android.graphics.RectF(leftEdge, topEdge, leftEdge + width, topEdge + height)
+                        val logoPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                        canvas.drawBitmap(logo, null, destination, logoPaint)
+                        logo.recycle()
+                    }
+                } catch (_: Exception) { }
                 drawColumnHeadings(278f)
             } else {
                 paint.color = maroon
-                paint.textSize = 13f
-                paint.typeface = bold
-                canvas.drawText("Continued", left, 139f, paint)
                 paint.textSize = 12f
                 paint.typeface = android.graphics.Typeface.DEFAULT
-                canvas.drawText("Order ID: $id", left, 160f, paint)
+                canvas.drawText("Order ID: $id", left, 139f, paint)
+                paint.textSize = 13f
+                paint.typeface = bold
+                paint.textAlign = android.graphics.Paint.Align.RIGHT
+                canvas.drawText("(Continued)", right, 139f, paint)
+                paint.textAlign = android.graphics.Paint.Align.LEFT
                 drawColumnHeadings(190f)
             }
         }
