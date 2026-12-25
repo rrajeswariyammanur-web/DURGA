@@ -253,6 +253,7 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         }
     }
     if (!crashReport.isNullOrBlank()) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { },
             title = { Text("DURGA crash details", color = DurgaMaroon, fontWeight = FontWeight.Bold) },
@@ -264,7 +265,6 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(crashReport))
                     onCrashReportCopied()
                 }) { Text("Copy details") }
