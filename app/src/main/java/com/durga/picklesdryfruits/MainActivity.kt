@@ -142,8 +142,8 @@ private data class DurgaProduct(
     val imageUrl: String
 )
 
-private const val DURGA_PRODUCTS_API =
-    "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=products"
+private const val DURGA_CATALOGUE_META_API =
+    "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=catalogue-meta"
 
 private object CatalogueMemoryCache {
     @Volatile var value: CatalogueResponse? = null
@@ -156,69 +156,128 @@ private data class CatalogueResponse(
     val categories: List<String>
 )
 
-private suspend fun fetchDurgaCatalogue(): CatalogueResponse = withContext(Dispatchers.IO) {
-    val cached = CatalogueMemoryCache.value
-    if (cached != null && System.currentTimeMillis() - CatalogueMemoryCache.savedAtMillis < CatalogueMemoryCache.MAX_AGE_MILLIS) return@withContext cached
-    val connection = (URL(DURGA_PRODUCTS_API).openConnection() as HttpURLConnection).apply {
+private fun parseDurgaCatalogue(jsonText: String): CatalogueResponse {
+    val root = JSONObject(jsonText)
+    if (!root.optBoolean("success", false)) {
+        throw IllegalStateException(root.optString("error", "Catalogue JSON returned an error"))
+    }
+
+    val productArray = root.optJSONArray("products")
+        ?: throw IllegalStateException("The published catalogue does not contain a products array")
+    val products = mutableListOf<DurgaProduct>()
+    for (index in 0 until productArray.length()) {
+        val item = productArray.optJSONObject(index) ?: continue
+        val name = item.optString("ITEM_NAME").trim()
+        if (name.isBlank()) continue
+        products += DurgaProduct(
+            id = item.optString("ITEM_CODE").ifBlank { "product-$index" },
+            code = item.optString("ITEM_CODE"),
+            name = name,
+            category = item.optString("ITEM_GROUP").trim(),
+            price = item.optDouble("ITEM_PRICE", 0.0),
+            discount = item.optDouble("ITEM_DISCOUNT", 0.0),
+            salePrice = item.optDouble("ITEM_SALE_PRICE", item.optDouble("ITEM_PRICE", 0.0)),
+            imageUrl = item.optString("ITEM_IMAGE_URL")
+                .ifBlank { item.optString("ITEM_PICTURE") }
+                .takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
+        )
+    }
+
+    val categories = mutableListOf<String>()
+    val categoryArray = root.optJSONArray("categories")
+    if (categoryArray != null) {
+        for (index in 0 until categoryArray.length()) {
+            val value = categoryArray.optString(index).trim()
+            if (value.isNotBlank()) categories += value
+        }
+    }
+    if (categories.isEmpty()) {
+        products.map { it.category }.filter { it.isNotBlank() }.distinct().forEach { categories += it }
+    }
+    return CatalogueResponse(products, categories.distinct().sorted())
+}
+
+private fun downloadDurgaJson(url: String): String {
+    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        connectTimeout = 30000
-        readTimeout = 90000
+        connectTimeout = 30_000
+        readTimeout = 90_000
         instanceFollowRedirects = true
         setRequestProperty("Accept", "application/json")
     }
     try {
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-        val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         if (status !in 200..299) {
-            throw IllegalStateException("Apps Script returned HTTP $status")
+            throw IllegalStateException("Catalogue server returned HTTP $status")
         }
-
-        val root = JSONObject(responseText)
-        if (!root.optBoolean("success", false)) {
-            throw IllegalStateException(root.optString("error", "Product API returned an error"))
-        }
-
-        val productArray = root.optJSONArray("products")
-            ?: throw IllegalStateException("The API response does not contain a products array")
-        val products = mutableListOf<DurgaProduct>()
-        for (index in 0 until productArray.length()) {
-            val item = productArray.optJSONObject(index) ?: continue
-            val name = item.optString("ITEM_NAME").trim()
-            if (name.isBlank()) continue
-            products += DurgaProduct(
-                id = "product-$index",
-                code = item.optString("ITEM_CODE"),
-                name = name,
-                category = item.optString("ITEM_GROUP").trim(),
-                price = item.optDouble("ITEM_PRICE", 0.0),
-                discount = item.optDouble("ITEM_DISCOUNT", 0.0),
-                salePrice = item.optDouble("ITEM_SALE_PRICE", item.optDouble("ITEM_PRICE", 0.0)),
-                imageUrl = item.optString("ITEM_IMAGE_URL")
-                    .ifBlank { item.optString("ITEM_PICTURE") }
-                    .takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()
-            )
-        }
-
-        val categories = mutableListOf<String>()
-        val categoryArray = root.optJSONArray("categories")
-        if (categoryArray != null) {
-            for (index in 0 until categoryArray.length()) {
-                val value = categoryArray.optString(index).trim()
-                if (value.isNotBlank()) categories += value
-            }
-        }
-        CatalogueResponse(products, categories.distinct().sorted()).also {
-            CatalogueMemoryCache.value = it
-            CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
-        }
+        return body
     } finally {
         connection.disconnect()
     }
 }
 
+private suspend fun fetchDurgaCatalogue(context: android.content.Context): CatalogueResponse =
+    withContext(Dispatchers.IO) {
+        val cached = CatalogueMemoryCache.value
+        if (cached != null &&
+            System.currentTimeMillis() - CatalogueMemoryCache.savedAtMillis < CatalogueMemoryCache.MAX_AGE_MILLIS
+        ) return@withContext cached
+
+        val preferences = context.getSharedPreferences("durga_catalogue_cache", android.content.Context.MODE_PRIVATE)
+        val cachedJson = preferences.getString("catalogue_json", null)
+        val cachedVersion = preferences.getLong("catalogue_version", 0L)
+        val diskCache = try {
+            cachedJson?.let { parseDurgaCatalogue(it) }
+        } catch (_: Exception) {
+            null
+        }
+
+        try {
+            val meta = JSONObject(downloadDurgaJson(DURGA_CATALOGUE_META_API))
+            if (!meta.optBoolean("success", false) || !meta.optBoolean("published", false)) {
+                throw IllegalStateException(meta.optString("message", "No published catalogue is available"))
+            }
+
+            val latestVersion = meta.optLong("version", 0L)
+            val downloadUrl = meta.optString("download_url").trim()
+            if (latestVersion < 1L || downloadUrl.isBlank()) {
+                throw IllegalStateException("Catalogue metadata is missing its version or download URL")
+            }
+
+            if (diskCache != null && cachedVersion == latestVersion) {
+                CatalogueMemoryCache.value = diskCache
+                CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+                return@withContext diskCache
+            }
+
+            val catalogueJson = downloadDurgaJson(downloadUrl)
+            val freshCatalogue = parseDurgaCatalogue(catalogueJson)
+            preferences.edit()
+                .putString("catalogue_json", catalogueJson)
+                .putLong("catalogue_version", latestVersion)
+                .apply()
+
+            CatalogueMemoryCache.value = freshCatalogue
+            CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+            freshCatalogue
+        } catch (error: Exception) {
+            if (diskCache != null) {
+                CatalogueMemoryCache.value = diskCache
+                CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+                diskCache
+            } else {
+                throw IllegalStateException(
+                    "Unable to load the published catalogue and no local cache is available: ${error.message}",
+                    error
+                )
+            }
+        }
+    }
+
 @Composable
-private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
+private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {\n    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
     var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var catalogue by remember { mutableStateOf(CatalogueMemoryCache.value) }
@@ -230,7 +289,7 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         catalogueLoading = catalogue == null
         catalogueError = null
         try {
-            catalogue = fetchDurgaCatalogue()
+            catalogue = fetchDurgaCatalogue(appContext)
         } catch (error: Exception) {
             catalogueError = error.message ?: "Unable to load products."
         } finally {
