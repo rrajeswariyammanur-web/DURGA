@@ -203,51 +203,89 @@ private suspend fun loadLocalOrBundledCatalogue(context: android.content.Context
             "durga_catalogue_cache",
             android.content.Context.MODE_PRIVATE
         )
+        val diagnostics = context.getSharedPreferences(
+            "durga_diagnostics",
+            android.content.Context.MODE_PRIVATE
+        )
+
+        // Read both sources and prefer whichever contains the higher published version.
+        // Android app updates preserve SharedPreferences, so an older cache must not
+        // automatically override a newer catalogue snapshot packaged in this APK.
         val cachedJson = preferences.getString("catalogue_json", null)
-        if (!cachedJson.isNullOrBlank()) {
-            try {
-                return@withContext parseDurgaCatalogue(cachedJson)
-            } catch (_: Exception) {
-                // A corrupt cache is ignored; try the APK assets below.
-            }
+        val cachedVersion = preferences.getLong("catalogue_version", 0L)
+        val cachedCatalogue = try {
+            cachedJson?.let { parseDurgaCatalogue(it) }
+        } catch (_: Exception) {
+            null
         }
 
+        var bundledCatalogue: CatalogueResponse? = null
+        var bundledJson: String? = null
+        var bundledVersion = 0L
+        var bundledError: String? = null
         try {
             val bundledMetaText = context.assets.open("catalogue-meta.json")
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
             val bundledMeta = JSONObject(bundledMetaText)
-            val bundledVersion = bundledMeta.optLong("version", 0L)
-            val bundledProductsText = context.assets.open("products.json")
+            bundledVersion = bundledMeta.optLong("version", 0L)
+            bundledJson = context.assets.open("products.json")
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val bundledCatalogue = parseDurgaCatalogue(bundledProductsText)
+            bundledCatalogue = parseDurgaCatalogue(bundledJson)
             if (bundledVersion < 1L || bundledCatalogue.products.isEmpty()) {
                 throw IllegalStateException("Bundled catalogue metadata or products are invalid")
             }
+        } catch (error: Exception) {
+            bundledError = error.message ?: error.javaClass.simpleName
+        }
 
-            // Seed persistent local storage so the normal version-sync code can update it.
-            preferences.edit()
-                .putString("catalogue_json", bundledProductsText)
+        if (bundledCatalogue != null && bundledJson != null &&
+            (cachedCatalogue == null || bundledVersion > cachedVersion)
+        ) {
+            // A newer APK-bundled snapshot replaces the older persistent cache.
+            val saved = preferences.edit()
+                .putString("catalogue_json", bundledJson)
                 .putLong("catalogue_version", bundledVersion)
                 .commit()
-            context.getSharedPreferences(
-                "durga_diagnostics",
-                android.content.Context.MODE_PRIVATE
-            ).edit()
+            if (!saved) throw IllegalStateException("Unable to save the newer bundled catalogue")
+            diagnostics.edit()
+                .putString("bundled_catalogue_status", "PRESENT - newer APK catalogue installed into local cache")
+                .putLong("bundled_catalogue_version", bundledVersion)
+                .putInt("bundled_product_count", bundledCatalogue.products.size)
+                .putString("catalogue_source", "APK bundled snapshot")
+                .apply()
+            return@withContext bundledCatalogue
+        }
+
+        if (cachedCatalogue != null) {
+            diagnostics.edit()
+                .putString("bundled_catalogue_status", if (bundledCatalogue != null) "PRESENT - existing cache is same or newer" else "APK snapshot unavailable")
+                .putLong("bundled_catalogue_version", bundledVersion)
+                .putInt("bundled_product_count", cachedCatalogue.products.size)
+                .putString("catalogue_source", "Persistent local cache")
+                .apply()
+            return@withContext cachedCatalogue
+        }
+
+        if (bundledCatalogue != null && bundledJson != null) {
+            val saved = preferences.edit()
+                .putString("catalogue_json", bundledJson)
+                .putLong("catalogue_version", bundledVersion)
+                .commit()
+            if (!saved) throw IllegalStateException("Unable to save the APK-bundled catalogue")
+            diagnostics.edit()
                 .putString("bundled_catalogue_status", "PRESENT - loaded from APK assets")
                 .putLong("bundled_catalogue_version", bundledVersion)
                 .putInt("bundled_product_count", bundledCatalogue.products.size)
+                .putString("catalogue_source", "APK bundled snapshot")
                 .apply()
-            bundledCatalogue
-        } catch (error: Exception) {
-            context.getSharedPreferences(
-                "durga_diagnostics",
-                android.content.Context.MODE_PRIVATE
-            ).edit()
-                .putString("bundled_catalogue_status", "MISSING OR INVALID")
-                .putString("bundled_catalogue_error", error.message ?: error.javaClass.simpleName)
-                .apply()
-            null
+            return@withContext bundledCatalogue
         }
+
+        diagnostics.edit()
+            .putString("bundled_catalogue_status", "MISSING OR INVALID")
+            .putString("bundled_catalogue_error", bundledError ?: "No valid local catalogue is available")
+            .apply()
+        null
     }
 
 private fun downloadDurgaJson(url: String): String {
