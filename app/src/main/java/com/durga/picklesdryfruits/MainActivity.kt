@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -148,7 +151,6 @@ private const val DURGA_CATALOGUE_META_API =
 private object CatalogueMemoryCache {
     @Volatile var value: CatalogueResponse? = null
     @Volatile var savedAtMillis: Long = 0L
-    const val MAX_AGE_MILLIS = 60_000L
 }
 
 private data class CatalogueResponse(
@@ -311,10 +313,8 @@ private fun downloadDurgaJson(url: String): String {
 
 private suspend fun fetchDurgaCatalogue(context: android.content.Context): CatalogueResponse =
     withContext(Dispatchers.IO) {
-        val cached = CatalogueMemoryCache.value
-        if (cached != null &&
-            System.currentTimeMillis() - CatalogueMemoryCache.savedAtMillis < CatalogueMemoryCache.MAX_AGE_MILLIS
-        ) return@withContext cached
+        // Always check the published version on app launch/foreground.
+        // The in-memory catalogue remains visible while the remote metadata is checked.
 
         val preferences = context.getSharedPreferences("durga_catalogue_cache", android.content.Context.MODE_PRIVATE)
         val cachedJson = preferences.getString("catalogue_json", null)
@@ -394,6 +394,7 @@ private suspend fun fetchDurgaCatalogue(context: android.content.Context): Catal
 @Composable
 private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
     var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var catalogue by remember { mutableStateOf(CatalogueMemoryCache.value) }
@@ -401,28 +402,44 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var catalogueReload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(catalogueReload) {
-        catalogueLoading = catalogue == null
+    suspend fun refreshCatalogue(checkLocalFirst: Boolean) {
+        if (catalogue == null) catalogueLoading = true
         catalogueError = null
         try {
-            // Render the APK-bundled or previously cached catalogue before any network request.
-            if (catalogue == null) {
+            // Render a local catalogue immediately on first launch, then check the server.
+            if (checkLocalFirst && catalogue == null) {
                 val localCatalogue = loadLocalOrBundledCatalogue(appContext)
                 if (localCatalogue != null) {
                     catalogue = localCatalogue
                     catalogueLoading = false
                 }
             }
-            // Refresh from the published endpoint after local products are already visible.
-            catalogue = fetchDurgaCatalogue(appContext)
+            val latest = fetchDurgaCatalogue(appContext)
+            catalogue = latest
         } catch (error: Exception) {
-            // Keep showing a valid local catalogue if the network refresh fails.
+            // Keep the last valid catalogue visible when offline or when the server is unavailable.
             if (catalogue == null) {
                 catalogueError = error.message ?: "Catalogue Loading Failed"
             }
         } finally {
             catalogueLoading = false
         }
+    }
+
+    LaunchedEffect(catalogueReload) {
+        refreshCatalogue(checkLocalFirst = true)
+    }
+
+    // Every time the activity comes to the foreground, check the remote version.
+    // This also refreshes after returning from another app without force-closing DURGA.
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                catalogueReload++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     BackHandler(enabled = screen != AppScreen.WELCOME) {
