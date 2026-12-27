@@ -21,6 +21,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fetch and package the latest published catalogue
+        run: |
+          mkdir -p app/src/main/assets
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          metadata_url = "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=catalogue-meta"
+          request = urllib.request.Request(
+              metadata_url,
+              headers={"User-Agent": "DURGA-Android-Catalogue-Build/1.0", "Accept": "application/json"},
+          )
+          with urllib.request.urlopen(request, timeout=45) as response:
+              metadata_bytes = response.read()
+          metadata = json.loads(metadata_bytes.decode("utf-8-sig"))
+          if not metadata.get("success") or not metadata.get("published"):
+              raise SystemExit("Catalogue metadata says no published catalogue is available")
+          if int(metadata.get("version", 0)) < 1 or not metadata.get("download_url"):
+              raise SystemExit("Catalogue metadata is missing its version or download URL")
+
+          product_request = urllib.request.Request(
+              metadata["download_url"],
+              headers={"User-Agent": "DURGA-Android-Catalogue-Build/1.0", "Accept": "application/json"},
+          )
+          with urllib.request.urlopen(product_request, timeout=90) as response:
+              products_bytes = response.read()
+          products = json.loads(products_bytes.decode("utf-8-sig"))
+          if not products.get("success") or not isinstance(products.get("products"), list) or not products["products"]:
+              raise SystemExit("Downloaded products.json is invalid or contains no products")
+
+          with open("app/src/main/assets/catalogue-meta.json", "wb") as output:
+              output.write(metadata_bytes)
+          with open("app/src/main/assets/products.json", "wb") as output:
+              output.write(products_bytes)
+          print(f"Packaged catalogue version {metadata['version']} with {len(products['products'])} products")
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
