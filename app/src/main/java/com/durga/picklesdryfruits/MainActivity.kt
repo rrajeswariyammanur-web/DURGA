@@ -409,9 +409,6 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var catalogueLoading by remember { mutableStateOf(catalogue == null) }
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var catalogueReload by remember { mutableStateOf(0) }
-    // The first ON_RESUME is covered by the initial LaunchedEffect.
-    var hasHandledInitialResume by remember { mutableStateOf(false) }
-
     suspend fun refreshCatalogue(checkLocalFirst: Boolean) {
         if (catalogue == null) catalogueLoading = true
         catalogueError = null
@@ -450,11 +447,8 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                if (hasHandledInitialResume) {
-                    catalogueReload++
-                } else {
-                    hasHandledInitialResume = true
-                }
+                // Initial loading is handled by LaunchedEffect; subsequent resumes refresh.
+                catalogueReload++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
