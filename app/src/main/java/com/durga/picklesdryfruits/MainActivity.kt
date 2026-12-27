@@ -533,8 +533,8 @@ private fun ShopScreen(
             apiError != null -> item {
                 Surface(color = CardWhite, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        Text("Unable to load products", color = DurgaMaroon, fontWeight = FontWeight.Bold)
-                        Text(apiError.orEmpty(), color = Muted, fontSize = 12.sp)
+                        Text("Catalogue Loading Failed", color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                        Text("The catalogue is missing, could not be downloaded, or failed validation.\n\nDetails: " + apiError.orEmpty(), color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = onRetry,
@@ -1029,25 +1029,49 @@ private fun SummaryRow(label: String, amount: Double, color: Color = Ink, bold: 
 
 @Composable
 private fun AdminLanding(onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cache = remember { context.getSharedPreferences("durga_catalogue_cache", android.content.Context.MODE_PRIVATE) }
+    val diagnostics = remember { context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE) }
+    val hasCache = !cache.getString("catalogue_json", null).isNullOrBlank()
+    val localVersion = cache.getLong("catalogue_version", 0L)
+    val status = diagnostics.getString("last_download_status", "Not tested yet") ?: "Not tested yet"
+    val error = diagnostics.getString("last_download_error", "").orEmpty()
+    val remoteVersion = diagnostics.getLong("last_remote_version", 0L)
+    val productCount = diagnostics.getInt("last_product_count", 0)
+    val attemptedAt = diagnostics.getLong("last_attempt_at", 0L)
+    val successfulAt = diagnostics.getLong("last_success_at", 0L)
+    fun time(value: Long): String =
+        if (value <= 0L) "Not recorded"
+        else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(value))
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Surface(shape = RoundedCornerShape(22.dp), color = PaleGold, modifier = Modifier.size(76.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Storefront, contentDescription = null, tint = DurgaMaroon, modifier = Modifier.size(34.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = DurgaMaroon) }
+            Text("Catalogue Diagnostics", color = DurgaMaroon, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Local catalogue cache", color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                Text("Cache present: " + if (hasCache) "YES" else "NO", color = Ink)
+                Text("Local version: " + localVersion, color = Ink)
+                Text("Last recorded product count: " + productCount, color = Ink)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Admin workspace", color = DurgaMaroon, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Text("Admin login and order management will be added in a later milestone.",
-            color = Muted, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(22.dp))
-        Button(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Download status", color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                Text(status, color = if (status.startsWith("FAILED")) Color(0xFFB3261E) else Ink)
+                Text("Remote version last seen: " + remoteVersion, color = Ink)
+                Text("Last attempt: " + time(attemptedAt), color = Ink)
+                Text("Last successful download: " + time(successfulAt), color = Ink)
+                if (error.isNotBlank()) Text("Last error: " + error, color = Color(0xFFB3261E), fontSize = 12.sp)
+            }
+        }
+        Text("Open the Shop screen to run a catalogue check, then return here to view the result.", color = Muted, fontSize = 12.sp)
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
             Text("Back to welcome")
         }
     }
