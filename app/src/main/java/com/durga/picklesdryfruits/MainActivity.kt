@@ -1382,7 +1382,7 @@ private fun AdminOrdersScreen(onBack: () -> Unit) {
     var date by rememberSaveable { mutableStateOf(fmt.format(java.util.Date())) }
     var orders by remember { mutableStateOf<List<DurgaAdminOrder>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var updating by remember { mutableStateOf("") }
+    var updatingOrderIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var error by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<DurgaAdminOrder?>(null) }
     var detailItems by remember { mutableStateOf<List<DurgaAdminOrderItem>>(emptyList()) }
@@ -1395,9 +1395,21 @@ private fun AdminOrdersScreen(onBack: () -> Unit) {
     fun openDetail(order: DurgaAdminOrder) { detail = order; detailItems = emptyList(); detailError = null; detailLoading = true
         scope.launch { try { detailItems = fetchDurgaOrderItems(order.orderId) } catch (e: Exception) { detailError = e.message ?: "Unable to load items" } finally { detailLoading = false } }
     }
-    fun setStatus(order: DurgaAdminOrder, status: String) { scope.launch { updating = order.orderId; error = null
-        try { updateDurgaOrderStatus(order.orderId, status); orders = fetchDurgaOrders(date) } catch (e: Exception) { error = e.message ?: "Unable to update order" } finally { updating = "" }
-    } }
+    fun setStatus(order: DurgaAdminOrder, status: String) {
+        if (order.orderId in updatingOrderIds) return
+        scope.launch {
+            updatingOrderIds = updatingOrderIds + order.orderId
+            error = null
+            try {
+                updateDurgaOrderStatus(order.orderId, status)
+                orders = fetchDurgaOrders(date)
+            } catch (e: Exception) {
+                error = e.message ?: "Unable to update order"
+            } finally {
+                updatingOrderIds = updatingOrderIds - order.orderId
+            }
+        }
+    }
     val money: (Double) -> String = { "₹" + "%.2f".format(java.util.Locale("en", "IN"), it) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1423,8 +1435,9 @@ private fun AdminOrdersScreen(onBack: () -> Unit) {
                                 Text("Final amount: " + money(order.finalAmount), color = Ink)
                                 Text("Status: " + order.status, color = if (order.status == "APPROVED") Color(0xFF287A45) else if (order.status == "REJECTED") Color(0xFFB3261E) else DurgaMaroon, fontWeight = FontWeight.Bold)
                                 if (order.status == "PENDING") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { setStatus(order, "APPROVED") }, enabled = updating.isBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF287A45))) { Text(if (updating == order.orderId) "Updating..." else "Approve") }
-                                    Button(onClick = { setStatus(order, "REJECTED") }, enabled = updating.isBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) { Text("Reject") }
+                                    val isUpdatingThisOrder = order.orderId in updatingOrderIds
+                                    Button(onClick = { setStatus(order, "APPROVED") }, enabled = !isUpdatingThisOrder, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF287A45))) { Text(if (isUpdatingThisOrder) "Updating..." else "Approve") }
+                                    Button(onClick = { setStatus(order, "REJECTED") }, enabled = !isUpdatingThisOrder, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) { Text(if (isUpdatingThisOrder) "Updating..." else "Reject") }
                                 }
                             }
                         }
