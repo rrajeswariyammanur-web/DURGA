@@ -261,8 +261,24 @@ private suspend fun fetchDurgaCatalogue(context: android.content.Context): Catal
 
             CatalogueMemoryCache.value = freshCatalogue
             CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+            context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE).edit()
+                .putString("last_download_status", "SUCCESS - catalogue downloaded and validated")
+                .putString("last_download_error", "")
+                .putLong("last_remote_version", latestVersion)
+                .putLong("last_local_version", latestVersion)
+                .putInt("last_product_count", freshCatalogue.products.size)
+                .putLong("last_attempt_at", System.currentTimeMillis())
+                .putLong("last_success_at", System.currentTimeMillis())
+                .apply()
             freshCatalogue
         } catch (error: Exception) {
+            context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE).edit()
+                .putString("last_download_status", if (diskCache != null) "WARNING - using local cache" else "FAILED")
+                .putString("last_download_error", error.message ?: error.javaClass.simpleName)
+                .putLong("last_local_version", cachedVersion)
+                .putInt("last_product_count", diskCache?.products?.size ?: 0)
+                .putLong("last_attempt_at", System.currentTimeMillis())
+                .apply()
             if (diskCache != null) {
                 CatalogueMemoryCache.value = diskCache
                 CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
