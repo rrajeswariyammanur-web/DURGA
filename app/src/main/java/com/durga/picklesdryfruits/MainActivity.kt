@@ -1219,6 +1219,8 @@ private fun AdminLanding(refreshCompleted: Int, onBack: () -> Unit) {
         if (value <= 0L) "Not recorded"
         else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(value))
 
+    // Rebuild the diagnostic screen when the catalogue refresh completes.
+    androidx.compose.runtime.key(refreshCompleted) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1249,5 +1251,6 @@ private fun AdminLanding(refreshCompleted: Int, onBack: () -> Unit) {
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
             Text("Back to welcome")
         }
+    }
     }
 }
