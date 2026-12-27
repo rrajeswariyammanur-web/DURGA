@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppScreen { WELCOME, SHOP, CHECKOUT, ADMIN }
+private enum class AppScreen { WELCOME, SHOP, CHECKOUT, ADMIN, ADMIN_DIAGNOSTICS, ADMIN_ORDERS }
 
 private data class DurgaProduct(
     val id: String,
@@ -536,6 +537,7 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         screen = when (screen) {
             AppScreen.CHECKOUT -> AppScreen.SHOP
             AppScreen.SHOP, AppScreen.ADMIN -> AppScreen.WELCOME
+            AppScreen.ADMIN_DIAGNOSTICS, AppScreen.ADMIN_ORDERS -> AppScreen.ADMIN
             AppScreen.WELCOME -> AppScreen.WELCOME
         }
     }
@@ -565,10 +567,9 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
                 onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP },
                 onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME }
             )
-            AppScreen.ADMIN -> AdminLanding(
-                refreshCompleted = catalogueRefreshCompleted,
-                onBack = { screen = AppScreen.WELCOME }
-            )
+            AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME }, onDiagnostics = { screen = AppScreen.ADMIN_DIAGNOSTICS }, onOrders = { screen = AppScreen.ADMIN_ORDERS })
+            AppScreen.ADMIN_DIAGNOSTICS -> CatalogueDiagnosticsScreen(refreshCompleted = catalogueRefreshCompleted, onBack = { screen = AppScreen.ADMIN })
+            AppScreen.ADMIN_ORDERS -> AdminOrdersScreen(onBack = { screen = AppScreen.ADMIN })
         }
     }
     if (!crashReport.isNullOrBlank()) {
@@ -1306,8 +1307,174 @@ private fun SummaryRow(label: String, amount: Double, color: Color = Ink, bold: 
     }
 }
 
+
+private data class DurgaAdminOrder(val orderId: String, val orderDate: String, val customerName: String, val mobile: String, val address: String, val landmark: String, val totalAmount: Double, val discount: Double, val finalAmount: Double, val status: String)
+private data class DurgaAdminOrderItem(val itemCode: String, val itemName: String, val quantity: Double, val salePrice: Double, val lineTotal: Double)
+private suspend fun fetchDurgaOrders(date: String): List<DurgaAdminOrder> = withContext(Dispatchers.IO) {
+    val root = JSONObject(downloadDurgaJson("$DURGA_APPS_SCRIPT_URL?action=orders&date=$date"))
+    if (!root.optBoolean("success", false)) throw IllegalStateException(root.optString("error", "Unable to load orders"))
+    val array = root.optJSONArray("orders") ?: org.json.JSONArray()
+    buildList { for (i in 0 until array.length()) { val o = array.optJSONObject(i) ?: continue
+        add(DurgaAdminOrder(o.optString("order_id"), o.optString("order_date"), o.optString("customer_name"), o.optString("mobile_number"), o.optString("address"), o.optString("landmark"), o.optDouble("total_amount"), o.optDouble("discount"), o.optDouble("final_amount"), o.optString("order_status", "PENDING").uppercase()))
+    } }
+}
+private suspend fun fetchDurgaOrderItems(orderId: String): List<DurgaAdminOrderItem> = withContext(Dispatchers.IO) {
+    val id = java.net.URLEncoder.encode(orderId, "UTF-8")
+    val root = JSONObject(downloadDurgaJson("$DURGA_APPS_SCRIPT_URL?action=order-items&order_id=$id"))
+    if (!root.optBoolean("success", false)) throw IllegalStateException(root.optString("error", "Unable to load order items"))
+    val array = root.optJSONArray("items") ?: org.json.JSONArray()
+    buildList { for (i in 0 until array.length()) { val o = array.optJSONObject(i) ?: continue
+        add(DurgaAdminOrderItem(o.optString("item_code"), o.optString("item_name"), o.optDouble("quantity"), o.optDouble("sale_price"), o.optDouble("line_total")))
+    } }
+}
+private suspend fun updateDurgaOrderStatus(orderId: String, status: String) = withContext(Dispatchers.IO) {
+    val payload = JSONObject().put("action", "update-order-status").put("order_id", orderId).put("status", status)
+    val c = (URL(DURGA_APPS_SCRIPT_URL).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60000; doOutput = true; instanceFollowRedirects = true; useCaches = false
+        setRequestProperty("Content-Type", "application/json; charset=utf-8"); setRequestProperty("Accept", "application/json")
+    }
+    try {
+        c.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode; val stream = if (code in 200..299) c.inputStream else c.errorStream
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("Server returned HTTP $code")
+        val result = JSONObject(body)
+        if (!result.optBoolean("success", false)) throw IllegalStateException(result.optString("error", "Status update failed"))
+    } finally { c.disconnect() }
+}
+
 @Composable
-private fun AdminLanding(refreshCompleted: Int, onBack: () -> Unit) {
+private fun AdminLanding(onBack: () -> Unit, onDiagnostics: () -> Unit, onOrders: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = DurgaMaroon) }
+            Text("Admin Workspace", color = DurgaMaroon, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Text("Manage the DURGA store", color = Muted, fontSize = 13.sp)
+        Card(onClick = onDiagnostics, colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Inventory2, contentDescription = null, tint = DurgaMaroon); Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) { Text("Catalogue Diagnostics", color = Ink, fontWeight = FontWeight.Bold); Text("Check catalogue cache and download status", color = Muted, fontSize = 12.sp) }
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = DurgaMaroon)
+            }
+        }
+        Card(onClick = { }, colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Add, contentDescription = null, tint = DurgaMaroon); Spacer(Modifier.width(14.dp))
+                Column { Text("ADD Items", color = Ink, fontWeight = FontWeight.Bold); Text("Coming next", color = Muted, fontSize = 12.sp) }
+            }
+        }
+        Card(onClick = onOrders, colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ShoppingBag, contentDescription = null, tint = DurgaMaroon); Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) { Text("Orders", color = Ink, fontWeight = FontWeight.Bold); Text("View orders and update status", color = Muted, fontSize = 12.sp) }
+                Icon(Icons.Default.ArrowForward, contentDescription = null, tint = DurgaMaroon)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminOrdersScreen(onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
+    var date by rememberSaveable { mutableStateOf(fmt.format(java.util.Date())) }
+    var orders by remember { mutableStateOf<List<DurgaAdminOrder>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var updating by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var detail by remember { mutableStateOf<DurgaAdminOrder?>(null) }
+    var detailItems by remember { mutableStateOf<List<DurgaAdminOrderItem>>(emptyList()) }
+    var detailLoading by remember { mutableStateOf(false) }
+    var detailError by remember { mutableStateOf<String?>(null) }
+    fun refresh() { scope.launch { loading = true; error = null
+        try { orders = fetchDurgaOrders(date) } catch (e: Exception) { error = e.message ?: "Unable to load orders" } finally { loading = false }
+    } }
+    LaunchedEffect(date) { refresh() }
+    fun openDetail(order: DurgaAdminOrder) { detail = order; detailItems = emptyList(); detailError = null; detailLoading = true
+        scope.launch { try { detailItems = fetchDurgaOrderItems(order.orderId) } catch (e: Exception) { detailError = e.message ?: "Unable to load items" } finally { detailLoading = false } }
+    }
+    fun setStatus(order: DurgaAdminOrder, status: String) { scope.launch { updating = order.orderId; error = null
+        try { updateDurgaOrderStatus(order.orderId, status); orders = fetchDurgaOrders(date) } catch (e: Exception) { error = e.message ?: "Unable to update order" } finally { updating = "" }
+    } }
+    val money: (Double) -> String = { "₹" + "%.2f".format(java.util.Locale("en", "IN"), it) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (detail != null) detail = null else onBack() }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = DurgaMaroon) }
+            Text(if (detail == null) "Orders" else "Order Details", color = DurgaMaroon, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        if (detail == null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = date, onValueChange = {}, readOnly = true, label = { Text("Order date") }, modifier = Modifier.weight(1f), singleLine = true)
+                Button(onClick = { val p = date.split("-"); android.app.DatePickerDialog(context, { _, y, m, d -> date = "%04d-%02d-%02d".format(java.util.Locale.US, y, m + 1, d) }, p[0].toInt(), p[1].toInt() - 1, p[2].toInt()).show() }, colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)) { Text("Date") }
+                IconButton(onClick = { refresh() }) { Icon(Icons.Default.ArrowForward, contentDescription = "Refresh", tint = DurgaMaroon) }
+            }
+            if (loading) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = DurgaMaroon) }
+            else {
+                if (error != null) Text(error.orEmpty(), color = Color(0xFFB3261E), fontSize = 12.sp)
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 9.dp)) {
+                    if (orders.isEmpty() && error == null) item { Text("No orders found for this date.", color = Muted, modifier = Modifier.padding(14.dp)) }
+                    items(orders, key = { it.orderId }) { order ->
+                        Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(15.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(order.orderId, color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.clickable { openDetail(order) })
+                                Text(order.customerName + " • " + order.mobile, color = Ink, fontWeight = FontWeight.SemiBold)
+                                Text("Final amount: " + money(order.finalAmount), color = Ink)
+                                Text("Status: " + order.status, color = if (order.status == "APPROVED") Color(0xFF287A45) else if (order.status == "REJECTED") Color(0xFFB3261E) else DurgaMaroon, fontWeight = FontWeight.Bold)
+                                if (order.status == "PENDING") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { setStatus(order, "APPROVED") }, enabled = updating.isBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF287A45))) { Text(if (updating == order.orderId) "Updating..." else "Approve") }
+                                    Button(onClick = { setStatus(order, "REJECTED") }, enabled = updating.isBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) { Text("Reject") }
+                                }
+                            }
+                        }
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = PaleGold), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Daily Summary", color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                        Text("Total Orders: " + orders.size, color = Ink)
+                        Text("Pending: " + orders.count { it.status == "PENDING" }, color = Ink)
+                        Text("Approved: " + orders.count { it.status == "APPROVED" }, color = Ink)
+                        Text("Rejected: " + orders.count { it.status == "REJECTED" }, color = Ink)
+                    }
+                }
+            }
+        } else {
+            val order = detail!!
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(15.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(order.orderId, color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                            Text("Date: " + order.orderDate); Text("Customer: " + order.customerName); Text("Mobile: " + order.mobile)
+                            Text("Address: " + order.address); Text("Landmark: " + order.landmark); Text("Status: " + order.status, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Ordered Products", color = DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                }
+                if (detailLoading) item { CircularProgressIndicator(color = DurgaMaroon) }
+                if (detailError != null) item { Text(detailError.orEmpty(), color = Color(0xFFB3261E)) }
+                items(detailItems) { item ->
+                    Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.itemName, color = Ink, fontWeight = FontWeight.Bold)
+                            Text("Code: " + item.itemCode, color = Muted, fontSize = 12.sp)
+                            Text("Quantity: " + item.quantity + "  Unit price: " + money(item.salePrice), color = Ink, fontSize = 13.sp)
+                            Text("Line total: " + money(item.lineTotal), color = DurgaMaroon, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                item { Card(colors = CardDefaults.cardColors(containerColor = PaleGold), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp)) { Text("Original total: " + money(order.totalAmount)); Text("Discount: " + money(order.discount)); Text("Final total: " + money(order.finalAmount), color = DurgaMaroon, fontWeight = FontWeight.Bold) }
+                } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogueDiagnosticsScreen(refreshCompleted: Int, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val cache = remember { context.getSharedPreferences("durga_catalogue_cache", android.content.Context.MODE_PRIVATE) }
     val diagnostics = remember { context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE) }
