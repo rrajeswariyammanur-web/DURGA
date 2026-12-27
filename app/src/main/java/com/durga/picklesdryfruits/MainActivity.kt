@@ -277,7 +277,8 @@ private suspend fun fetchDurgaCatalogue(context: android.content.Context): Catal
     }
 
 @Composable
-private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {\n    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var screen by rememberSaveable { mutableStateOf(AppScreen.WELCOME) }
     var cart by rememberSaveable { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var catalogue by remember { mutableStateOf(CatalogueMemoryCache.value) }
