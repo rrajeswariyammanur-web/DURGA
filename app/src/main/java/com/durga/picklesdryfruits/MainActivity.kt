@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -146,8 +148,9 @@ private data class DurgaProduct(
     val imageUrl: String
 )
 
-private const val DURGA_CATALOGUE_META_API =
-    "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec?action=catalogue-meta"
+private const val DURGA_APPS_SCRIPT_URL =
+    "https://script.google.com/macros/s/AKfycbyBlCJtxM1Mnw1Fsm2G7bR547yAU-FLC7OUOMNzO-qDj8Y7TCr0c1I7dico8VURW2Q8zA/exec"
+private const val DURGA_CATALOGUE_META_API = "$DURGA_APPS_SCRIPT_URL?action=catalogue-meta"
 
 private object CatalogueMemoryCache {
     @Volatile var value: CatalogueResponse? = null
@@ -290,6 +293,76 @@ private suspend fun loadLocalOrBundledCatalogue(context: android.content.Context
             .apply()
         null
     }
+
+
+private fun submitDurgaOrderToSheet(
+    orderId: String,
+    customerName: String,
+    customerMobile: String,
+    customerAddress: String,
+    customerLandmark: String,
+    selectedProducts: List<DurgaProduct>,
+    cart: Map<String, Int>,
+    originalTotal: Double,
+    discountTotal: Double,
+    finalTotal: Double
+) = withContext(Dispatchers.IO) {
+    val itemArray = org.json.JSONArray()
+    selectedProducts.forEach { product ->
+        val quantity = cart[product.id] ?: 0
+        val salePrice = if (product.discount > 0) product.salePrice else product.price
+        itemArray.put(JSONObject().apply {
+            put("item_code", product.code)
+            put("item_name", product.name)
+            put("quantity", quantity)
+            put("unit_price", product.price)
+            put("discount", product.discount)
+            put("sale_price", salePrice)
+            put("line_total", salePrice * quantity)
+        })
+    }
+    val order = JSONObject().apply {
+        put("order_id", orderId)
+        put("customer_name", customerName)
+        put("mobile_number", customerMobile)
+        put("address", customerAddress)
+        put("landmark", customerLandmark)
+        put("total_amount", originalTotal)
+        put("discount", discountTotal)
+        put("final_amount", finalTotal)
+        put("items", itemArray)
+    }
+    val payload = JSONObject().put("action", "submit-order").put("order", order)
+    val connection = (URL(DURGA_APPS_SCRIPT_URL).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 30_000
+        readTimeout = 60_000
+        doOutput = true
+        instanceFollowRedirects = true
+        useCaches = false
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("Cache-Control", "no-cache")
+    }
+    try {
+        connection.outputStream.use { stream ->
+            stream.write(payload.toString().toByteArray(Charsets.UTF_8))
+        }
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) {
+            throw IllegalStateException("Order server returned HTTP $status: $responseText")
+        }
+        val response = JSONObject(responseText)
+        if (!response.optBoolean("success", false)) {
+            throw IllegalStateException(response.optString("error", "The server did not confirm the order"))
+        }
+        response.optString("order_id", orderId)
+    } finally {
+        connection.disconnect()
+    }
+}
 
 private fun downloadDurgaJson(url: String): String {
     // Avoid intermediary/device HTTP caches returning an older published version.
@@ -869,6 +942,7 @@ private fun CheckoutScreen(
     onOrderComplete: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     val selectedProducts = products.filter { (cart[it.id] ?: 0) > 0 }
     val originalTotal = selectedProducts.sumOf { it.price * (cart[it.id] ?: 0) }
     val finalTotal = selectedProducts.sumOf { (if (it.discount > 0) it.salePrice else it.price) * (cart[it.id] ?: 0) }
@@ -881,6 +955,7 @@ private fun CheckoutScreen(
     var customerAddress by rememberSaveable { mutableStateOf("") }
     var customerLandmark by rememberSaveable { mutableStateOf("") }
     var customerError by remember { mutableStateOf<String?>(null) }
+    var isSubmittingOrder by remember { mutableStateOf(false) }
 
     fun savePdfToDownloads(bytes: ByteArray, id: String) {
         val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
@@ -1149,14 +1224,43 @@ private fun CheckoutScreen(
                             customerLandmark.isBlank() -> "Please enter landmark."
                             else -> null
                         }
-                        if (customerError == null) {
-                            orderId = "DUR${(100000..999999).random()}"
-                            pendingPdf = makeBillPdf(orderId)
-                            showCustomerForm = false
+                        if (customerError == null && !isSubmittingOrder) {
+                            val newOrderId = "DUR${(100000..999999).random()}"
+                            isSubmittingOrder = true
+                            scope.launch {
+                                try {
+                                    val savedOrderId = submitDurgaOrderToSheet(
+                                        orderId = newOrderId,
+                                        customerName = customerName,
+                                        customerMobile = customerMobile,
+                                        customerAddress = customerAddress,
+                                        customerLandmark = customerLandmark,
+                                        selectedProducts = selectedProducts,
+                                        cart = cart,
+                                        originalTotal = originalTotal,
+                                        discountTotal = discountTotal,
+                                        finalTotal = finalTotal
+                                    )
+                                    orderId = savedOrderId
+                                    pendingPdf = makeBillPdf(savedOrderId)
+                                    showCustomerForm = false
+                                } catch (error: Exception) {
+                                    customerError = "Order could not be saved. Please check your internet and try again. Details: ${error.message ?: error.javaClass.simpleName}"
+                                } finally {
+                                    isSubmittingOrder = false
+                                }
+                            }
                         }
                     },
+                    enabled = !isSubmittingOrder,
                     colors = ButtonDefaults.buttonColors(containerColor = DurgaMaroon)
-                ) { Text("Submit Details") }
+                ) {
+                    if (isSubmittingOrder) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Saving Order...")
+                    } else Text("Submit Details")
+                }
             },
             dismissButton = { TextButton(onClick = { showCustomerForm = false }) { Text("Cancel") } }
         )
