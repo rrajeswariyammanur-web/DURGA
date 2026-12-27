@@ -1529,7 +1529,7 @@ private fun AdminOrdersScreen(onBack: () -> Unit) {
                                 }
                             }
                             if (detailError != null) Text(detailError.orEmpty(), color = Color(0xFFB3261E), fontSize = 12.sp)
-                            items(detailItems) { receiptItem ->
+                            detailItems.forEach { receiptItem ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                     Column(Modifier.weight(3f)) {
                                         Text(receiptItem.itemName, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
