@@ -1519,9 +1519,6 @@ private fun CatalogueDiagnosticsScreen(refreshCompleted: Int, onBack: () -> Unit
             }
         }
         Text("Open the Shop screen to run a catalogue check, then return here to view the result.", color = Muted, fontSize = 12.sp)
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Text("Back to welcome")
-        }
     }
     }
 }
