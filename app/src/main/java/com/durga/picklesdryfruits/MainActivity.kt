@@ -1442,32 +1442,120 @@ private fun AdminOrdersScreen(onBack: () -> Unit) {
             }
         } else {
             val order = detail!!
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp)
+            ) {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(15.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(order.orderId, color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                            Text("Date: " + order.orderDate); Text("Customer: " + order.customerName); Text("Mobile: " + order.mobile)
-                            Text("Address: " + order.address); Text("Landmark: " + order.landmark); Text("Status: " + order.status, fontWeight = FontWeight.Bold)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "DURGA",
+                                modifier = Modifier.fillMaxWidth(),
+                                color = DurgaMaroon,
+                                fontSize = 25.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                "PICKLES & DRY FRUIT HOUSE",
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                "ORDER RECEIPT",
+                                modifier = Modifier.fillMaxWidth(),
+                                color = DurgaMaroon,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(DurgaGold))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Order ID", color = Muted, fontSize = 12.sp)
+                                Text(order.orderId, color = DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Date", color = Muted, fontSize = 12.sp)
+                                Text(order.orderDate, color = Ink, fontSize = 12.sp)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(PaleRose))
+                            Text("CUSTOMER DETAILS", color = DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(order.customerName, color = Ink, fontWeight = FontWeight.Bold)
+                            Text("Mobile: " + order.mobile, color = Ink, fontSize = 13.sp)
+                            Text("Address: " + order.address, color = Ink, fontSize = 13.sp)
+                            if (order.landmark.isNotBlank()) Text("Landmark: " + order.landmark, color = Ink, fontSize = 13.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Order status", color = Muted, fontSize = 12.sp)
+                                Text(order.status, color = if (order.status == "APPROVED") Color(0xFF287A45) else if (order.status == "REJECTED") Color(0xFFB3261E) else DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(DurgaGold))
+                            Text("ITEMS", color = DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Product", modifier = Modifier.weight(3f), color = Muted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Qty", modifier = Modifier.weight(0.8f), color = Muted, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End)
+                                Text("Rate", modifier = Modifier.weight(1.3f), color = Muted, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End)
+                                Text("Amount", modifier = Modifier.weight(1.6f), color = Muted, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.End)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(PaleRose))
+                            if (detailLoading) {
+                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = DurgaMaroon)
+                                }
+                            }
+                            if (detailError != null) Text(detailError.orEmpty(), color = Color(0xFFB3261E), fontSize = 12.sp)
+                            items(detailItems) { receiptItem ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                    Column(Modifier.weight(3f)) {
+                                        Text(receiptItem.itemName, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        if (receiptItem.itemCode.isNotBlank()) Text(receiptItem.itemCode, color = Muted, fontSize = 10.sp)
+                                    }
+                                    Text(
+                                        if (receiptItem.quantity % 1.0 == 0.0) receiptItem.quantity.toInt().toString() else receiptItem.quantity.toString(),
+                                        modifier = Modifier.weight(0.8f), color = Ink, fontSize = 11.sp, textAlign = TextAlign.End
+                                    )
+                                    Text(money(receiptItem.salePrice), modifier = Modifier.weight(1.3f), color = Ink, fontSize = 11.sp, textAlign = TextAlign.End)
+                                    Text(money(receiptItem.lineTotal), modifier = Modifier.weight(1.6f), color = Ink, fontSize = 11.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
+                                }
+                                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(0.5.dp).background(PaleRose))
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(DurgaGold))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Subtotal", color = Ink, fontSize = 13.sp)
+                                Text(money(order.totalAmount), color = Ink, fontSize = 13.sp)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Discount", color = Ink, fontSize = 13.sp)
+                                Text("- " + money(order.discount), color = Ink, fontSize = 13.sp)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(PaleRose))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("GRAND TOTAL", color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                                Text(money(order.finalAmount), color = DurgaMaroon, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            }
+                            Text(
+                                "Thank you for shopping with us!",
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                color = DurgaMaroon,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
-                    Text("Ordered Products", color = DurgaMaroon, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
-                if (detailLoading) item { CircularProgressIndicator(color = DurgaMaroon) }
-                if (detailError != null) item { Text(detailError.orEmpty(), color = Color(0xFFB3261E)) }
-                items(detailItems) { item ->
-                    Card(colors = CardDefaults.cardColors(containerColor = CardWhite), shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(item.itemName, color = Ink, fontWeight = FontWeight.Bold)
-                            Text("Code: " + item.itemCode, color = Muted, fontSize = 12.sp)
-                            Text("Quantity: " + item.quantity + "  Unit price: " + money(item.salePrice), color = Ink, fontSize = 13.sp)
-                            Text("Line total: " + money(item.lineTotal), color = DurgaMaroon, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                item { Card(colors = CardDefaults.cardColors(containerColor = PaleGold), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(13.dp)) { Text("Original total: " + money(order.totalAmount)); Text("Discount: " + money(order.discount)); Text("Final total: " + money(order.finalAmount), color = DurgaMaroon, fontWeight = FontWeight.Bold) }
-                } }
             }
         }
     }
