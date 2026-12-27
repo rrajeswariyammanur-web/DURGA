@@ -409,6 +409,8 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var catalogueLoading by remember { mutableStateOf(catalogue == null) }
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var catalogueReload by remember { mutableStateOf(0) }
+    var initialCatalogueCheckComplete by remember { mutableStateOf(false) }
+    var catalogueRefreshCompleted by remember { mutableStateOf(0) }
     suspend fun refreshCatalogue(checkLocalFirst: Boolean) {
         if (catalogue == null) catalogueLoading = true
         catalogueError = null
@@ -434,6 +436,8 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         } finally {
             if (kotlinx.coroutines.currentCoroutineContext().isActive) {
                 catalogueLoading = false
+                initialCatalogueCheckComplete = true
+                catalogueRefreshCompleted++
             }
         }
     }
@@ -444,10 +448,10 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
 
     // Every time the activity comes to the foreground, check the remote version.
     // This also refreshes after returning from another app without force-closing DURGA.
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, initialCatalogueCheckComplete) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                // Initial loading is handled by LaunchedEffect; subsequent resumes refresh.
+            if (event == Lifecycle.Event.ON_RESUME && initialCatalogueCheckComplete) {
+                // Ignore the first resume while initial loading is still in progress.
                 catalogueReload++
             }
         }
@@ -468,7 +472,7 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         when (screen) {
             AppScreen.WELCOME -> WelcomeScreen(
                 onShop = { screen = AppScreen.SHOP },
-                onAdmin = { screen = AppScreen.ADMIN }
+                onAdmin = { catalogueReload++; screen = AppScreen.ADMIN }
             )
             AppScreen.SHOP -> ShopScreen(
                 cart = cart,
@@ -488,7 +492,10 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
                 onCartChange = { cart = it; if (it.isEmpty()) screen = AppScreen.SHOP },
                 onOrderComplete = { cart = emptyMap(); screen = AppScreen.WELCOME }
             )
-            AppScreen.ADMIN -> AdminLanding(onBack = { screen = AppScreen.WELCOME })
+            AppScreen.ADMIN -> AdminLanding(
+                refreshCompleted = catalogueRefreshCompleted,
+                onBack = { screen = AppScreen.WELCOME }
+            )
         }
     }
     if (!crashReport.isNullOrBlank()) {
@@ -1196,7 +1203,7 @@ private fun SummaryRow(label: String, amount: Double, color: Color = Ink, bold: 
 }
 
 @Composable
-private fun AdminLanding(onBack: () -> Unit) {
+private fun AdminLanding(refreshCompleted: Int, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val cache = remember { context.getSharedPreferences("durga_catalogue_cache", android.content.Context.MODE_PRIVATE) }
     val diagnostics = remember { context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE) }
