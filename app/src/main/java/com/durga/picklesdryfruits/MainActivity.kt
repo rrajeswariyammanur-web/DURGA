@@ -291,12 +291,18 @@ private suspend fun loadLocalOrBundledCatalogue(context: android.content.Context
     }
 
 private fun downloadDurgaJson(url: String): String {
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+    // Avoid intermediary/device HTTP caches returning an older published version.
+    val separator = if (url.contains("?")) "&" else "?"
+    val freshUrl = "$url${separator}durga_cache_bust=${System.currentTimeMillis()}"
+    val connection = (URL(freshUrl).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 30_000
         readTimeout = 90_000
         instanceFollowRedirects = true
+        useCaches = false
         setRequestProperty("Accept", "application/json")
+        setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        setRequestProperty("Pragma", "no-cache")
     }
     try {
         val status = connection.responseCode
@@ -353,10 +359,11 @@ private suspend fun fetchDurgaCatalogue(context: android.content.Context): Catal
 
             val catalogueJson = downloadDurgaJson(downloadUrl)
             val freshCatalogue = parseDurgaCatalogue(catalogueJson)
-            preferences.edit()
+            val saved = preferences.edit()
                 .putString("catalogue_json", catalogueJson)
                 .putLong("catalogue_version", latestVersion)
-                .apply()
+                .commit()
+            if (!saved) throw IllegalStateException("Unable to persist the latest downloaded catalogue")
 
             CatalogueMemoryCache.value = freshCatalogue
             CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
@@ -401,6 +408,8 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     var catalogueLoading by remember { mutableStateOf(catalogue == null) }
     var catalogueError by remember { mutableStateOf<String?>(null) }
     var catalogueReload by remember { mutableStateOf(0) }
+    // The first ON_RESUME is covered by the initial LaunchedEffect.
+    var hasHandledInitialResume by remember { mutableStateOf(false) }
 
     suspend fun refreshCatalogue(checkLocalFirst: Boolean) {
         if (catalogue == null) catalogueLoading = true
@@ -416,13 +425,18 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
             }
             val latest = fetchDurgaCatalogue(appContext)
             catalogue = latest
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            // A lifecycle/retry cancellation is not a catalogue failure.
+            throw error
         } catch (error: Exception) {
             // Keep the last valid catalogue visible when offline or when the server is unavailable.
             if (catalogue == null) {
                 catalogueError = error.message ?: "Catalogue Loading Failed"
             }
         } finally {
-            catalogueLoading = false
+            if (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                catalogueLoading = false
+            }
         }
     }
 
@@ -435,7 +449,11 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                catalogueReload++
+                if (hasHandledInitialResume) {
+                    catalogueReload++
+                } else {
+                    hasHandledInitialResume = true
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
