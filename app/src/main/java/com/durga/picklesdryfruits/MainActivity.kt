@@ -295,7 +295,7 @@ private suspend fun loadLocalOrBundledCatalogue(context: android.content.Context
     }
 
 
-private fun submitDurgaOrderToSheet(
+private suspend fun submitDurgaOrderToSheet(
     orderId: String,
     customerName: String,
     customerMobile: String,
