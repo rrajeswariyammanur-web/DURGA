@@ -197,6 +197,59 @@ private fun parseDurgaCatalogue(jsonText: String): CatalogueResponse {
     return CatalogueResponse(products, categories.distinct().sorted())
 }
 
+private suspend fun loadLocalOrBundledCatalogue(context: android.content.Context): CatalogueResponse? =
+    withContext(Dispatchers.IO) {
+        val preferences = context.getSharedPreferences(
+            "durga_catalogue_cache",
+            android.content.Context.MODE_PRIVATE
+        )
+        val cachedJson = preferences.getString("catalogue_json", null)
+        if (!cachedJson.isNullOrBlank()) {
+            try {
+                return@withContext parseDurgaCatalogue(cachedJson)
+            } catch (_: Exception) {
+                // A corrupt cache is ignored; try the APK assets below.
+            }
+        }
+
+        try {
+            val bundledMetaText = context.assets.open("catalogue-meta.json")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val bundledMeta = JSONObject(bundledMetaText)
+            val bundledVersion = bundledMeta.optLong("version", 0L)
+            val bundledProductsText = context.assets.open("products.json")
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val bundledCatalogue = parseDurgaCatalogue(bundledProductsText)
+            if (bundledVersion < 1L || bundledCatalogue.products.isEmpty()) {
+                throw IllegalStateException("Bundled catalogue metadata or products are invalid")
+            }
+
+            // Seed persistent local storage so the normal version-sync code can update it.
+            preferences.edit()
+                .putString("catalogue_json", bundledProductsText)
+                .putLong("catalogue_version", bundledVersion)
+                .commit()
+            context.getSharedPreferences(
+                "durga_diagnostics",
+                android.content.Context.MODE_PRIVATE
+            ).edit()
+                .putString("bundled_catalogue_status", "PRESENT - loaded from APK assets")
+                .putLong("bundled_catalogue_version", bundledVersion)
+                .putInt("bundled_product_count", bundledCatalogue.products.size)
+                .apply()
+            bundledCatalogue
+        } catch (error: Exception) {
+            context.getSharedPreferences(
+                "durga_diagnostics",
+                android.content.Context.MODE_PRIVATE
+            ).edit()
+                .putString("bundled_catalogue_status", "MISSING OR INVALID")
+                .putString("bundled_catalogue_error", error.message ?: error.javaClass.simpleName)
+                .apply()
+            null
+        }
+    }
+
 private fun downloadDurgaJson(url: String): String {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
@@ -314,9 +367,21 @@ private fun DurgaApp(crashReport: String?, onCrashReportCopied: () -> Unit) {
         catalogueLoading = catalogue == null
         catalogueError = null
         try {
+            // Render the APK-bundled or previously cached catalogue before any network request.
+            if (catalogue == null) {
+                val localCatalogue = loadLocalOrBundledCatalogue(appContext)
+                if (localCatalogue != null) {
+                    catalogue = localCatalogue
+                    catalogueLoading = false
+                }
+            }
+            // Refresh from the published endpoint after local products are already visible.
             catalogue = fetchDurgaCatalogue(appContext)
         } catch (error: Exception) {
-            catalogueError = error.message ?: "Unable to load products."
+            // Keep showing a valid local catalogue if the network refresh fails.
+            if (catalogue == null) {
+                catalogueError = error.message ?: "Catalogue Loading Failed"
+            }
         } finally {
             catalogueLoading = false
         }
@@ -659,33 +724,44 @@ private fun ProductCard(product: DurgaProduct, quantity: Int, onQuantityChange: 
             Spacer(Modifier.height(2.dp))
             Text(product.category, color = Muted, fontSize = 10.sp, maxLines = 1)
             Spacer(Modifier.height(5.dp))
-            // Fixed pricing slot: discount details appear only when applicable.
+            // Dedicated two-line pricing area keeps the discount visible on compact cards.
             Column(
-                modifier = Modifier.fillMaxWidth().height(38.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
                 verticalArrangement = Arrangement.Top
             ) {
                 if (product.discount > 0) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
                             color = Muted,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             textDecoration = TextDecoration.LineThrough,
                             maxLines = 1
                         )
                         Text(
                             "₹${"%.2f".format(java.util.Locale("en", "IN"), product.salePrice)}",
                             color = DurgaMaroon,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1
                         )
                     }
-                    Text("${product.discount}% OFF", color = Color(0xFF287A45),
-                        fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Surface(
+                        color = Color(0xFFE5F3E8),
+                        shape = RoundedCornerShape(5.dp)
+                    ) {
+                        Text(
+                            "${product.discount}% OFF",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = Color(0xFF176B36),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
                 } else {
                     Text(
                         "₹${"%.2f".format(java.util.Locale("en", "IN"), product.price)}",
