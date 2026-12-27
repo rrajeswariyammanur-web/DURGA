@@ -249,6 +249,14 @@ private suspend fun fetchDurgaCatalogue(context: android.content.Context): Catal
             if (diskCache != null && cachedVersion == latestVersion) {
                 CatalogueMemoryCache.value = diskCache
                 CatalogueMemoryCache.savedAtMillis = System.currentTimeMillis()
+                context.getSharedPreferences("durga_diagnostics", android.content.Context.MODE_PRIVATE).edit()
+                    .putString("last_download_status", "SUCCESS - local cache matches remote version")
+                    .putString("last_download_error", "")
+                    .putLong("last_remote_version", latestVersion)
+                    .putLong("last_local_version", cachedVersion)
+                    .putInt("last_product_count", diskCache.products.size)
+                    .putLong("last_attempt_at", System.currentTimeMillis())
+                    .apply()
                 return@withContext diskCache
             }
 
